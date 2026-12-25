@@ -25,3 +25,9 @@ frontend/out/
 
 # System
 .DS_Store
+
+# Local package builds and credentials
+/sdk/build/
+/integrations/mcp_ci/build/
+*.local.json
+frontend/*.tsbuildinfo

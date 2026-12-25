@@ -1,0 +1,38 @@
+{
+  "source": "local_synthetic_benchmark",
+  "python": "3.12.10",
+  "os": "Windows-11-10.0.26300-SP0",
+  "database": "sqlite",
+  "concurrency": 4,
+  "transport": "in-process HTTP ASGI",
+  "policy_evaluation": {
+    "n": 800,
+    "median_ms": 0.011,
+    "p95_ms": 0.012
+  },
+  "gateway_submit": {
+    "n": 80,
+    "median_ms": 32.292,
+    "p95_ms": 46.907
+  },
+  "review_endpoint": {
+    "n": 80,
+    "median_ms": 30.583,
+    "p95_ms": 47.299
+  },
+  "mcp_read_execution": {
+    "n": 12,
+    "median_ms": 65.346,
+    "p95_ms": 1310.677
+  },
+  "concurrent_submit": {
+    "n": 80,
+    "median_ms": 62.843,
+    "p95_ms": 241.614
+  },
+  "concurrent_requests_per_second": 38.3,
+  "audit_rows": 624,
+  "persisted_audit_json_bytes": 31498,
+  "whole_database_allocated_bytes": 569344,
+  "audit_json_bytes_per_row": 50.5
+}

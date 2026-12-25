@@ -291,6 +291,7 @@ export default function Page() {
   if (loading) {
     return (
       <main className="dashboard-shell">
+      <a href="/governance" style={{ display: "inline-block", marginBottom: 12 }}>Enterprise governance pilot</a>
         <div className="dashboard-content loading-state" role="status">Connecting to AgentShield…</div>
       </main>
     );
