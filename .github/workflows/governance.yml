@@ -55,12 +55,14 @@ jobs:
         run: |
           python -m alembic upgrade head
           python -m alembic check
-          python -m pytest -q tests/test_governance.py --disable-warnings
+          python -m pytest -q tests/test_governance.py tests/test_downstream_sandbox.py tests/test_review_study.py --disable-warnings
       - name: Reproduce published experiment evidence
         working-directory: backend
         run: |
           python -m app.governance.evaluation --output "$RUNNER_TEMP/experiment-results.json"
           diff -u app/governance/experiment-results.json "$RUNNER_TEMP/experiment-results.json"
+          python -m app.governance.heldout --output "$RUNNER_TEMP/heldout-results.json"
+          diff -u app/governance/heldout-results.json "$RUNNER_TEMP/heldout-results.json"
 
   web:
     runs-on: ubuntu-latest
@@ -79,3 +81,30 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: python -m pip install -r backend/requirements-pilot.txt playwright==1.57.0
+      - run: python -m playwright install --with-deps chromium
+      - run: npm --prefix frontend ci
+      - name: Run the guided correction against independent storage
+        run: python scripts/run_isolated_governance.py --timeout-recovery --screenshots .ci-browser/screenshots --logs .ci-browser/logs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v21-browser-evidence
+          path: .ci-browser/screenshots/
+          include-hidden-files: true
+          if-no-files-found: error
