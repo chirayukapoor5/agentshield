@@ -17,15 +17,16 @@ export default function GuidedExample() {
   const [stage, setStage] = useState<Stage>('detect');
   const [events, setEvents] = useState<string[]>([]);
   const [duplicate, setDuplicate] = useState(false);
+  const [team, setTeam] = useState(destination.wrong);
   function next(value: Stage, event: string) {
     setStage(value);
     setEvents(previous => [...previous, event]);
   }
   function reset(value = scenario) {
     setScenario(value); setStage('detect'); setEvents([]); setDuplicate(false);
+    setTeam(value === 'correction' ? destination.wrong : destination.right);
   }
   const inReview = stage === 'review' || stage === 'revised';
-  const team = scenario === 'correction' && stage === 'review' ? destination.wrong : destination.right;
   return <main className={css.shell}><div className={css.guide}>
     <header><Link href="/governance">Back to live pilot</Link><p className={css.eyebrow}>AgentShield guided example</p><h1>Review an AI assistant’s request</h1></header>
     <div className={css.banner}><b>Browser simulation</b> This walkthrough uses fictional data. It does not create tickets or send data to the live pilot.</div>
@@ -44,10 +45,10 @@ export default function GuidedExample() {
         {scenario === 'expiry' && <button className={css.secondary} onClick={() => next('expired','Review deadline passed')}>Advance past the deadline</button>}
       </>}
       {stage === 'correction' && <><h2>The ticket is on hold</h2><p>The assistant can switch the team to IT Operations and send it back for a fresh review.</p>
-        <button onClick={() => next('revised','Revised ticket proposed for IT Operations')}>Send corrected ticket</button></>}
+        <button onClick={() => {setTeam(destination.right); next('revised','Revised ticket proposed for IT Operations');}}>Send corrected ticket</button></>}
       {stage === 'approved' && <><h2>The assistant can proceed</h2><p>The authorization covers this version of the ticket.</p>
         <button onClick={() => next('complete','Simulated ticket DEMO-9002 created')}>Let the assistant create the ticket</button></>}
-      {stage === 'complete' && <><h2>One simulated ticket was created</h2><p>DEMO-9002 is assigned to {destination.right}.</p>
+      {stage === 'complete' && <><h2>One simulated ticket was created</h2><p>DEMO-9002 is assigned to {team}.</p>
         {scenario === 'duplicate' && <button disabled={duplicate} onClick={() => {
           setDuplicate(true); setEvents(previous => [...previous,'Second use of the approval was blocked']);
         }}>Try the same action again</button>}
