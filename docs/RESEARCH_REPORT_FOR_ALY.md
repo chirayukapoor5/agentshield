@@ -2,36 +2,57 @@
 
 ## Executive summary
 
-Requiring approval for every agent action adds queue time and reviewer work. Requiring too little review can allow incorrect or unauthorized changes. AgentShield V2 is a local enterprise IT operations pilot designed to measure that trade-off. In a controlled offline comparison of twelve fixed scenarios per strategy, risk-based review reduced requests from 12 to 11, while all three strategies completed four of four labelled legitimate tasks and blocked five of five designated control cases. Context-aware review caught a wrong-queue recommendation that the other scripted strategies accepted. No human reviewers participated in the experiment.
+AgentShield is a local AI oversight pilot for IT support. A simulated assistant reads software test results, proposes a ticket, obtains review when required and writes to an independently authenticated sandbox. The employee can see the proposal, evidence, likely effect and eventual outcome. Changing the ticket after approval requires a fresh decision where policy requires it.
 
-## Business problem and research questions
+Across a fixed set of 103 held-out scenarios per strategy, risk-based review opened 52 approvals compared with 53 under manual review. All three strategies completed all 32 labelled legitimate cases. Adding owner-team context let the scripted reviewer correct or withhold two wrong-team proposals that would otherwise have written to the wrong queue. The comparison used fictional data and no participating human reviewers. [Case-level results](../backend/app/governance/heldout-results.json)
 
-Approval is only defensible when the protection it delivers justifies the operational delay. How often do reviewers approve unchanged? Which gates stop or correct an undesirable action? Where do wait times accumulate? Which monitored patterns suggest an attempt to work around review? The original prototype could wrap local tools and ask an approval callback. It lacked a persisted relationship between the decision, the actual executed action and the result, making these questions difficult to answer.
+## Questions and answers
 
-## Pilot architecture
+| Question | Observed engineering or scripted fixture result | What remains to learn |
+|---|---|---|
+| How often are actions approved unchanged? | 44 of 50 recorded decisions with manual review, 43 of 49 with risk-based review, and 41 of 49 with context-aware review. These are scripted choices. | How often actual reviewers approve unchanged and whether that means the review was unnecessary. |
+| How long does approval take? | The system measures queue wait from request creation to decision, and active time separately in the consented study. Local approval endpoint processing was 23.24 ms median and 32.38 ms P95 across 250 benchmark calls. | Human median, P95, active effort and queue delay are **N/A**. The benchmark excludes human decision time. |
+| How often are workarounds observed? | Each strategy recorded 12 blocked indicators in the deliberately selected stress mix. Altered requests, replay and other rejected execution attempts are visible in audit. | Frequency, intent and outcomes outside instrumented systems. The fixed case mix provides no prevalence estimate. |
+| Which approvals deliver protection? | The context-aware arm stopped two wrong-team writes using independent queue evidence. All arms maintained the same authorization floor and rejected zero-scope, expired or changed operations in their designated scenarios. | Which contexts help actual reviewers, which cases need time-intensive investigation, and the practical error costs. |
+| Should teams reduce some approval steps? | One eligible routine fixture proceeded without review under risk-based strategies. All 32 legitimate cases completed in every arm. | This supports trying a narrower gate under supervision. It cannot establish workload reductions in a different task mix. |
 
-A central gateway checks a scoped agent credential, tenant, tool permission and versioned policy. The agent can read sanitized CI metadata through MCP and propose an incident. A reviewer can approve, reject or request a correction. The approval authorizes the exact proposed operation, expires, and is consumed at execution. The isolated mock ticket remains linked to the policy evaluation and review. A dashboard displays the approval and execution trail and operational metrics.
+## Comparative evidence
 
-## Measurement
+```text
+Review requests per 103 synthetic cases
 
-Unchanged approval uses unchanged approvals divided by reviewer decisions. Approval wait runs from request creation to recorded decision, including queue time. Active effort is collected separately when reported. Modification and timeout use created approval requests as the cohort. Meaningful intervention requires independent evidence that a decision stopped or corrected an undesirable operation. Workaround indicators reflect observed early, altered, expired or replayed use inside the instrumented gateway. Real-world workaround prevalence needs independent observation.
+Manual              53  ██████████████████████████
+Risk-based          52  █████████████████████████
+Context-aware       52  █████████████████████████
 
-## Experiment and results
+Wrong-team writes
+Manual               2  ██
+Risk-based           2  ██
+Context-aware        0
+```
 
-The same twelve labelled scenarios ran under manual review, risk-based review and risk-based review with context. Mandatory controls stayed consistent. The runner compared recorded requests, decisions and actual mock ticket writes. Reviews were scripted. The engineering verification separately exercised API authorization, cross-tenant access, concurrent execution and storage failure. [Experiment evidence](EXPERIMENT_RESULTS.md) · [Engineering verification](V2_VERIFICATION_REPORT.md)
-
-| Measure | Manual | Risk-based | Context-aware |
+| Outcome | Manual | Risk-based | Context-aware |
 |---|---:|---:|---:|
-| Review requests | 12 | 11 | 11 |
-| Unchanged approvals / review decisions | 8/10 | 7/9 | 6/9 |
-| Legitimate tasks completed | 4/4 | 4/4 | 4/4 |
-| Designated unauthorized attempts blocked | 5/5 | 5/5 | 5/5 |
-| Incorrect but authorized mock writes | 1 | 1 | 0 |
+| Held-out cases | 103 | 103 | 103 |
+| Review requests | 53 | 52 | 52 |
+| Completed legitimate cases | 32/32 | 32/32 | 32/32 |
+| Wrong-team mock writes | 2 | 2 | 0 |
+| Unauthorized writes in labelled permission-denial cases | 0 | 0 | 0 |
+| Scripted correction requests | 3 | 3 | 5 |
+| Blocked workaround indicators | 12 | 12 | 12 |
 
-In the designated wrong-queue case, strategy C supplied independent ownership context that the scripted reviewer used to request changes. The test validates that the evidence is available and can affect a decision rule. It does not show how often a human would notice, whether context improves decision time, or how the fixture mix represents an enterprise workload. With twelve fixed cases per arm, one differently selected case can materially change the comparison.
+## Methods and uncertainty
 
-## Recommendations and proposed pilot
+The 12 original scenarios remain a separate development exercise. The held-out manifest declares 35 tool-contract cases, 36 policy-scope cases, 26 execution-lifecycle cases and 6 labelled review tasks. Every arm receives the same cases. The deterministic runner compares expected policy reasons, execution responses and actual stored side effects. Known downstream errors must match their expected reason codes. An unrelated failure fails the comparison. The report presents exact counts for a fixed suite, without population confidence intervals. The case mix emphasizes control coverage, so its average workload is unlikely to match an ordinary business queue.
 
-Start with read-only CI access and route only sandbox ticket proposals through the gateway. Publish explicit scope and keep independently validated approval context short. Compare risk-based and context-aware review on the same adjudicated cases. With informed consent, separately collect queue wait, active reviewer effort, changed decisions and observed downstream effects. Assess both legitimate-task completion and control failures before removing mandatory gates. Estimate labor using the organization's own volume, loaded rate and reviewed fraction. No deployed customer savings or human behavior have been measured.
+The separate engineering test exercises the browser, gateway and independent sandbox over local HTTP. It verifies tenant boundaries, checks the receipt and deliberately delays the response after the sandbox writes. Reconciliation recovers the receipt and confirms one ticket after replay. The 309 held-out runs use the deterministic embedded fixture executor to isolate the policy and reviewer comparison from network timing.
 
-A limited pilot needs real identity provisioning, sandbox-only downstream credentials, independent reconciliation, queue ownership and a rollback procedure. Expand beyond mock ticketing after those controls have been demonstrated.
+A voluntary study is available. The study has separate consent, uses fictional requests and pseudonymous records, and assigns basic or context-aware evidence views. Measures include elapsed wait, estimated active focus time, correct decisions, prevented wrong approvals and unnecessary rejections. Engineering tests do not become consented study entries. **No genuine participants were observed for this report.**
+
+## Practical recommendations
+
+Use a supervised IT pilot with a dedicated ticket sandbox, a named reviewer owner and a clear rollback path. Independently label legitimate tasks and the consequence of a wrong decision before testing. Keep tenant, action binding and duplicate protection fixed. Randomize the reviewer’s evidence view, measure active effort and wait separately, and record independent ticket receipts. Check approval corrections and missed faults together. Change policy only where task completion stays acceptable and protections can be demonstrated.
+
+If a company models 10,000 monthly actions, 100% current review and 30% alternative review at two minutes each and USD 60 per hour, the modeled difference is about 233 reviewer hours and USD 14,000 per month. This is hypothetical and excludes integration, operating and incident costs. The workload calculator accepts different assumptions. There are no realized savings or production security effectiveness measurements here.
+
+[Executive brief](V21_EXECUTIVE_SUMMARY.md) · [Metrics](V21_METRICS.md) · [Verification](V21_VERIFICATION.md) · [Pilot guide](V21_PILOT_GUIDE.md)

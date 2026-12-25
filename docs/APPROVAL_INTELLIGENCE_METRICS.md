@@ -1,5 +1,7 @@
 # Approval intelligence metrics
 
+This page records the original V2 definitions. The [V2.1 request and workflow metrics](V21_METRICS.md) correct lineage and follow-up handling.
+
 The dashboard aggregates persisted events inside the signed-in organization. Date filters use a half-open UTC window. Agent, workflow, risk and policy version filters apply before aggregation. Joined outcomes must also be in the selected window. The dashboard returns N/A when the denominator or independent label is missing and asks for narrower filters above 25,000 events. The pilot dataset uses fictional CI runs and mock tickets.
 
 | Metric | Numerator or value | Denominator, exclusions and limitations |

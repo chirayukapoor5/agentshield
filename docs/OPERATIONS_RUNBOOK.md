@@ -2,7 +2,7 @@
 
 ## Setup and demo
 
-Use the repository README for Compose or laptop setup. V2 requires the Alembic migration. Run `python -m alembic current` in `backend` and expect `0002_governance_pilot`. Health as a signed-in user reports the storage dialect, active policy and organization audit count.
+Use the repository README for Compose or laptop setup. V2 requires the Alembic migration. Run `python -m alembic current` in `backend` and expect `0003_review_study`. Health as a signed-in user reports the storage dialect, active policy and organization audit count.
 
 The CI demo runs offline. It prints a synthetic workflow and pending action ID. Approve using a reviewer account. The agent CLI then resumes using that action ID. The mocked ticket row, execution outcome event and audit correlation ID should agree.
 
@@ -22,4 +22,6 @@ Run Uvicorn with one worker in the lightweight profile. Bind browser and API por
 
 ## Boundary and recovery
 
-No external ticket connector is deployed. When modifying policy or role configuration use a controlled tenant audit and recheck existing authorizations. Clear current browser sessions by signing out. Revoke a suspected agent credential and reissue new scoped access. Restrict mock pilot ports to loopback and protect the artifact store. Define retention before enabling personal or production data. The local append controls do not address database owners or backup modification.
+Compose includes a separate local ticket connector. Real SaaS ticketing remains outside the pilot. When modifying policy or role configuration use a controlled tenant audit and recheck existing authorizations. Clear current browser sessions by signing out. Revoke a suspected agent credential and reissue new scoped access. Restrict mock pilot ports to loopback and protect the artifact store. Define retention before enabling personal or production data. The local append controls do not address database owners or backup modification.
+
+For HTTP 202, reconcile the existing action with the demo's --reconcile option before trying --retry-dispatch. Preserve both the gateway database and the independent sandbox data volume in local backups.

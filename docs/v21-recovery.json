@@ -1,0 +1,9 @@
+{
+  "configuration": "loopback independent SQLite ticket service",
+  "timing_unit": "ms",
+  "sample_size": 1,
+  "dispatch_until_response": 1322.28,
+  "reconcile_after_timeout": 611.82,
+  "independent_tickets_after_replay": 1,
+  "tested_lost_response_after_commit": true
+}

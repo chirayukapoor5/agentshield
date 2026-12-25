@@ -1,53 +1,61 @@
 # AgentShield
 
-## Enterprise governance pilot
+AgentShield is a checkpoint for AI assistants. It lets routine authorized work proceed, shows employees what important actions will do before they approve them, and records what actually happened.
 
-AgentShield V2 adds a centralized policy gateway, persistent human review, controlled mock ticket execution and approval analytics. The offline LangGraph workflow reads sanitized CI fixture data over MCP. The dashboard uses persisted decisions and outcome events. No model API, GitHub write access or external ticket service is required.
+**Who it helps.** Employees can approve, reject or correct a request. Developers can plug an assistant into reusable permission and review controls. Managers can compare review workload, delays and observable outcomes across workflows.
+
+**Try it.** Start with the [local guided simulation](http://127.0.0.1:3000/governance/demo), then use the live pilot below to correct a proposed support ticket and check its independent receipt.
+
+**Verified in V2.1.** Fresh SQLite and PostgreSQL gateways, an isolated ticket service, correction and re-approval in Chromium, timeout recovery, tenant separation, and 103 separately declared synthetic scenarios per strategy. Human study observations and realized savings remain unmeasured. [Verification](docs/V21_VERIFICATION.md)
+
+## Enterprise governance pilot
 
 | Start here | Evidence |
 |---|---|
-| Local setup and demo below | [Baseline reproduction](docs/V2_BASELINE_VERIFICATION.md), [verification and screenshots](docs/V2_VERIFICATION_REPORT.md) |
-| [Architecture](docs/ENTERPRISE_ARCHITECTURE.md) and [policy controls](docs/POLICY_ENFORCEMENT.md) | [Threat model and control mapping](docs/THREAT_MODEL_V2.md) |
-| [Metric definitions](docs/APPROVAL_INTELLIGENCE_METRICS.md) and [business case](docs/BUSINESS_CASE.md) | [Experiment design](docs/EXPERIMENTAL_METHODOLOGY.md) and [measured results](docs/EXPERIMENT_RESULTS.md) |
-| [Runbook](docs/OPERATIONS_RUNBOOK.md) and [pilot plan](docs/ENTERPRISE_PILOT_PLAN.md) | [Research report](docs/RESEARCH_REPORT_FOR_ALY.md), [delivery summary](docs/DELIVERY_SUMMARY.md), [interview preparation](docs/INTERVIEW_PREPARATION.md) |
+| [Employee guide](docs/V21_USER_GUIDE.md) and [developer quickstart](docs/V21_DEVELOPER_QUICKSTART.md) | [Verification and performance](docs/V21_VERIFICATION.md) |
+| [Architecture](docs/ENTERPRISE_ARCHITECTURE.md) and [policy controls](docs/POLICY_ENFORCEMENT.md) | [Threat model](docs/THREAT_MODEL_V2.md) and [original V2 baseline](docs/V2_BASELINE_VERIFICATION.md) |
+| [Metric definitions](docs/V21_METRICS.md) and [adoption guide](docs/V21_PILOT_GUIDE.md) | [Held-out cases and results](backend/app/governance/heldout-results.json) |
+| [Research report](docs/RESEARCH_REPORT_FOR_ALY.md) and [executive brief](docs/V21_EXECUTIVE_SUMMARY.md) | [V2.1 product and career summary](docs/V21_DELIVERY.md) |
 
-### Compose with PostgreSQL
-
-From the repository root:
+### Start the PostgreSQL pilot
 
 ```sh
-docker compose -f docker-compose.pilot.yml up --build -d
-docker compose -f docker-compose.pilot.yml exec api python -m app.governance.seed
+docker compose -f docker-compose.pilot.yml up --build -d --wait
+docker compose -f docker-compose.pilot.yml exec api python -m app.governance.seed --slug team-ci
 ```
 
-Set a local pilot password when prompted. Copy the issued agent token to your shell as `AGENTSHIELD_AGENT_TOKEN`. Use the printed reviewer email and the password you just set to sign in at [the local governance dashboard](http://127.0.0.1:3000/governance).
+Set a local pilot password and copy the issued agent token to your shell as `AGENTSHIELD_AGENT_TOKEN`. Sign in with the printed reviewer email and that password at [the governance dashboard](http://127.0.0.1:3000/governance).
 
 ```sh
-docker compose -f docker-compose.pilot.yml exec -e AGENTSHIELD_AGENT_TOKEN api python -m app.governance.demo
-# Review the pending action in the dashboard, then substitute its action ID.
-docker compose -f docker-compose.pilot.yml exec -e AGENTSHIELD_AGENT_TOKEN api python -m app.governance.demo --resume ACTION_ID
+docker compose -f docker-compose.pilot.yml exec -e AGENTSHIELD_AGENT_TOKEN api python -m app.governance.demo --wrong-queue
+# Ask for a correction in the Approval inbox before resubmitting.
+docker compose -f docker-compose.pilot.yml exec -e AGENTSHIELD_AGENT_TOKEN api python -m app.governance.demo --resubmit ACTION_ID --queue ops
+# Approve the revised request in the Approval inbox.
+docker compose -f docker-compose.pilot.yml exec -e AGENTSHIELD_AGENT_TOKEN api python -m app.governance.demo --resume REVISED_ACTION_ID
 ```
 
-Once executed, inspect the mock ticket on **Overview**, the linked events in **Audit history**, and the persisted figures in **Analytics**. The workflow can exercise a request for changes with `--resubmit ACTION_ID --queue ops --severity routine`; amend the arguments to differ from the original proposal. A separate seed slug creates a fresh sandbox when the default fixture ticket already exists. The local MCP gateway adapter is available with `python -m agentshield_mcp_ci.pilot` and uses the same agent credential. Its default transport is stdio.
+In **Overview**, find the resulting mock ticket. In **Developer → Audit history**, inspect the action outcome and independent receipt. In **Manager → Analytics**, filter by workflow ID for the actual approval and execution figures. If the gateway is still checking the outcome, use `--reconcile REVISED_ACTION_ID`. A new seed slug starts with a fresh organization without deleting earlier evidence. If Docker’s subcommand is unavailable, the standalone `docker-compose` command accepts the same flags.
 
-### Lightweight laptop setup with SQLite
+Compose starts the gateway, PostgreSQL, the UI and a separately authenticated ticket sandbox. The ticket API uses its own SQLite file and a private network. The runtime generates a write credential for the gateway and ticket service. Agents receive a separate scoped credential. No paid model API, GitHub write access or real customer system is used. Use a disposable database for testing.
+
+### Lightweight laptop development
 
 Use Python 3.12 and Node 22. Activate a local virtual environment and run:
 
 ```sh
 python -m pip install -r backend/requirements-pilot.txt
 cd backend
-# Copy env.pilot.example to .env if you want the dedicated pilot defaults.
+# Copy env.pilot.example to .env to use the lightweight defaults.
 python -m alembic upgrade head
 python -m app.governance.seed
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-In a second terminal run `cd frontend`, `npm ci`, then `npm run dev -- --hostname 127.0.0.1`. In a third terminal using the same Python environment, set `AGENTSHIELD_AGENT_TOKEN`, run `python -m app.governance.demo` from `backend`, approve in the dashboard, and run `python -m app.governance.demo --resume ACTION_ID`. PowerShell can set the session environment with `$env:AGENTSHIELD_AGENT_TOKEN = 'issued-token'`.
+Run `npm ci` and `npm run dev -- --hostname 127.0.0.1` from `frontend`. This simple configuration defaults to the historical embedded ticket fixture. Use Compose or the [isolated browser runner](docs/V21_DEVELOPER_QUICKSTART.md#verify-the-full-flow) to verify independent ticket storage. If you have an older stack running, choose different ports via `PILOT_API_PORT` and `PILOT_WEB_PORT`.
 
-![Local governance overview showing a persisted mock incident](docs/images/v2-overview.png)
+![Actual V2.1 local review card showing the fictional ticket, team and proposed consequence](docs/images/v21-request-review.png)
 
-The pilot protects only tools routed through its supported gateway. The current CI data and ticket system are fictional. Independent downstream idempotency, enterprise SSO, production retention and human research remain pilot expansion work.
+AgentShield protects requests routed through its supported gateway. Public-facing simulation screens are labelled. The pilot has no access to real customer systems. Operational results, synthetic experiments and consented human observations are reported separately.
 
 ## Demo experiences
 

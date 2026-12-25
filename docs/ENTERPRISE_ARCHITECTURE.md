@@ -31,3 +31,22 @@ The gateway pins each proposal to its exact normalized arguments, tool, tenant, 
 The CI adapter connects to the existing MCP server using a protocol client backed by existing synthetic fixtures. The agent has no ticketing or database credential, and protected writes exist only inside the gateway process. The mock behind the gateway shares the transaction. A production connector would need target-side access restrictions, idempotency and recovery across an independent system before this guarantee can be extended.
 
 The frontend uses the same FastAPI login with an in-memory bearer token. Policy, inbox, audit and analytics are tenant reads. A scheduler reconciles expiration and routing to admin; it can be disabled or replaced by an explicit reconcile call. Notifications are local inbox indicators.
+
+## V2.1 independent ticket path
+
+The embedded diagram above records the earlier fixture path. The default V2.1 Compose profile uses an independent sandbox.
+
+```mermaid
+flowchart LR
+    A[CI assistant with scoped credential] --> G[Gateway checks exact action]
+    R[Reviewer] --> G
+    G --> I[(Persisted dispatch intent)]
+    G -->|Gateway credential and action idempotency key| S[Independent ticket service]
+    S --> T[(Separate SQLite ticket and receipt store)]
+    S -->|Receipt or uncertain response| G
+    G -->|Lookup receipt by same action key| S
+    G --> E[(Outcome projection and audit)]
+    E --> W[Dashboard]
+```
+
+The gateway commits the dispatch intent before calling the sandbox. The ticket service atomically records its ticket and receipt using its own storage and tenant/run uniqueness. A missing response leaves a pending outcome. A receipt lookup can finish the original action without another write. If the receipt is absent, any explicit retry uses the same key and rechecks the current authorization. The private Compose network connects only the gateway and ticket service. Agents receive gateway credentials, while the independent sandbox accepts only its generated internal service credential. This is scoped to the supported adapter and does not provide transactional atomicity across arbitrary external systems.
