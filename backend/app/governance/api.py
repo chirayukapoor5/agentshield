@@ -346,4 +346,3 @@ def experiments(db: DB, token: Token):
     authenticate_user(db, token)
     artifact = Path(__file__).with_name("experiment-results.json")
     return json.loads(artifact.read_text(encoding="utf-8")) if artifact.is_file() else {"source": "unavailable"}
-

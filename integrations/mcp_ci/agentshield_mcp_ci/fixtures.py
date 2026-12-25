@@ -47,5 +47,3 @@ class FixtureReports:
 def create_fixture_server():
     """Return an MCP server backed only by explicitly labeled fixtures."""
     return create_server(FixtureGitHub(), FixtureReports())
-
-

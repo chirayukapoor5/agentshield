@@ -243,4 +243,3 @@ def execute(db, agent, action, payload, now):
     emit(db, "execution_succeeded", utcnow(), actor, action=action, tool=action.tool,
          **({"ticket_id": result["ticket_id"]} if action.tool == "create_incident" else {}))
     return result, None
-

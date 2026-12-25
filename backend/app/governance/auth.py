@@ -61,4 +61,3 @@ def authenticate_user(db, token, *, roles=None, write=False):
     if not membership or membership.tenant_id != user.organization_id or (roles and membership.role not in roles):
         raise HTTPException(403, "Governance role required")
     return user, membership.role
-

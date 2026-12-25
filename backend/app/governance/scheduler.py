@@ -35,4 +35,3 @@ async def reconcile_periodically(seconds):
             await asyncio.to_thread(reconcile_due)
         except SQLAlchemyError:
             logger.warning("Governance deadline reconciliation could not access storage")
-

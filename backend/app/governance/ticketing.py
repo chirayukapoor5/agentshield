@@ -25,4 +25,3 @@ def create_ticket(db, action, now):
     db.add(ticket)
     db.flush()
     return {"ticket_id": ticket.id}
-

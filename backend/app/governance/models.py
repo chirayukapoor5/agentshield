@@ -109,4 +109,3 @@ class MockTicket(Base):
     created_at = Column(DateTime, nullable=False)
 
     __table_args__ = (UniqueConstraint("tenant_id", "run_id"),)
-

@@ -91,4 +91,3 @@ class CreateIncident(Input):
 
 class MembershipInput(Input):
     role: Literal["admin", "reviewer", "observer"]
-

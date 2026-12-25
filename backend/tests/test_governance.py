@@ -250,4 +250,3 @@ def test_agent_owner_cannot_review_and_credential_expires(pilot, database):
     with database.begin() as db:
         db.get(Principal, registration["id"]).expires_at = utcnow() - timedelta(seconds=1)
     assert run(client, scoped, own).status_code == 401
-

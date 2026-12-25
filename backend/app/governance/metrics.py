@@ -82,4 +82,3 @@ def summarize(events, hourly_cost):
         "estimated_labor_cost": total_effort / 3600 * hourly_cost if effort_coverage and hourly_cost is not None else None,
         "hourly_cost_assumption": hourly_cost,
     }
-

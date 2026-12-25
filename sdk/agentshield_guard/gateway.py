@@ -76,4 +76,3 @@ class GatewayClient:
                 return self.call(tool, arguments, workflow_id=workflow_id)
             return invoke
         return {tool: handler(tool) for tool in tools}
-

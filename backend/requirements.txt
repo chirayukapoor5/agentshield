@@ -16,4 +16,3 @@ beautifulsoup4==4.12.2
 email-validator==2.2.0
 pytest==9.2.0
 pytest-asyncio==1.5.0
-
