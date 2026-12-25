@@ -13,7 +13,41 @@ services:
       timeout: 3s
       retries: 20
 
+  sandbox-key:
+    network_mode: none
+    image: python:3.12.10-slim
+    command: >-
+      python -c "import os,secrets,pathlib; os.umask(0o077);
+      p=pathlib.Path('/credentials/gateway.key');
+      p.exists() or p.write_text(secrets.token_urlsafe(48))"
+    volumes:
+      - sandbox-credentials:/credentials
+
+  ticketing:
+    networks: [ticket-network]
+    image: agentshield-pilot:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.pilot
+    command: ["uvicorn", "app.governance.sandbox:app", "--host", "0.0.0.0", "--port", "8100"]
+    environment:
+      TICKET_SANDBOX_DATABASE: /data/tickets.db
+      GOVERNANCE_SANDBOX_KEY_FILE: /credentials/gateway.key
+    volumes:
+      - sandbox-db:/data
+      - sandbox-credentials:/credentials:ro
+    depends_on:
+      sandbox-key:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   api:
+    networks: [default, ticket-network]
+    image: agentshield-pilot:local
     build:
       context: .
       dockerfile: backend/Dockerfile.pilot
@@ -21,10 +55,17 @@ services:
       DATABASE_URL: postgresql+psycopg://agentshield:local-only-pilot@db:5432/agentshield
       LEGACY_DEMO_ENABLED: "false"
       GOVERNANCE_SWEEP_SECONDS: "15"
+      GOVERNANCE_STUDY_ENABLED: "${PILOT_STUDY_ENABLED:-false}"
+      GOVERNANCE_SANDBOX_URL: http://ticketing:8100
+      GOVERNANCE_SANDBOX_KEY_FILE: /credentials/gateway.key
+    volumes:
+      - sandbox-credentials:/credentials:ro
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${PILOT_API_PORT:-8000}:8000"
     depends_on:
       db:
+        condition: service_healthy
+      ticketing:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
@@ -37,12 +78,18 @@ services:
       context: ./frontend
     command: npm run dev -- --hostname 0.0.0.0
     environment:
-      NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:${PILOT_API_PORT:-8000}
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${PILOT_WEB_PORT:-3000}:3000"
     depends_on:
       api:
         condition: service_healthy
 
 volumes:
   pilot-db:
+  sandbox-db:
+  sandbox-credentials:
+
+networks:
+  ticket-network:
+    internal: true

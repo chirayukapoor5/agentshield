@@ -177,7 +177,8 @@ def review(db, action, user, role, payload, now):
     action.review_reason = payload.reason
     emit(db, "approval_decided", now, f"user:{user.id}", action=action,
          decision=payload.decision, reason=payload.reason, reviewer_seconds=payload.reviewer_seconds,
-         wait_seconds=(now - action.created_at).total_seconds(), modified=action.parent_id is not None)
+         wait_seconds=(now - action.created_at).total_seconds(),
+         modified=bool(action.parent_id and db.get(Action, action.parent_id).fingerprint != action.fingerprint))
     return None
 
 
@@ -206,7 +207,7 @@ def run_tool(db, action, now):
         raise ExecutionError("ci_adapter_unavailable") from None
 
 
-def execute(db, agent, action, payload, now):
+def execute(db, agent, action, payload, now, *, remote=False):
     actor = f"agent:{agent.id}"
     tick_action(db, action, now)
     emit(db, "execution_attempt", now, actor, action=action)
@@ -231,6 +232,11 @@ def execute(db, agent, action, payload, now):
         action.state = "invalidated"
         emit(db, "execution_blocked", now, actor, action=action, reason="policy_changed")
         return None, "policy_changed"
+
+    if remote:
+        action.state = "dispatch_pending"
+        emit(db, "execution_dispatched", now, actor, action=action, tool=action.tool)
+        return None, None
 
     try:
         with db.begin_nested():

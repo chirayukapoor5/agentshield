@@ -12,6 +12,7 @@ from app.models.models import Organization, User
 from app.api.v1.api import api_router
 from app.governance.api import router as governance_router
 from app.governance.scheduler import reconcile_periodically
+from app.governance.study import router as study_router
 
 
 def create_demo_data() -> None:
@@ -57,7 +58,7 @@ async def lifespan(_app):
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="2.0.0",
+    version="2.1.0",
     lifespan=lifespan,
     description="AgentShield API for AI-agent compatibility and security assessment.",
 )
@@ -72,6 +73,7 @@ app.add_middleware(
 
 app.include_router(api_router, prefix="/api/v1")
 app.include_router(governance_router, prefix="/api/v2")
+app.include_router(study_router, prefix="/api/v2")
 
 
 @app.get("/health")

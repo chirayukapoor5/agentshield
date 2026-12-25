@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     SECRET_KEY: str = Field(default_factory=lambda: token_urlsafe(48))
     LEGACY_DEMO_ENABLED: bool = True
     GOVERNANCE_SWEEP_SECONDS: int = Field(default=0, ge=0, le=300)
+    GOVERNANCE_STUDY_ENABLED: bool = False
+    GOVERNANCE_REQUESTS_PER_MINUTE: int = Field(default=2400, ge=0, le=50000)
+    GOVERNANCE_SANDBOX_URL: str = ""
+    GOVERNANCE_SANDBOX_KEY_FILE: str = ""
+    GOVERNANCE_SANDBOX_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0, le=10)
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     DATABASE_URL: str = "sqlite:///./agentshield.db"

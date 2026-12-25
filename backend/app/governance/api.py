@@ -14,13 +14,16 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.models import User
 
+from .admission import admit
 from .auth import authenticate_agent, authenticate_user, credential
 from .gateway import (
     emit, execute, get_action, iso, latest_policy, review, submit, tick_action, tick_tenant, utcnow, view_action,
 )
+from .dispatch import PENDING, can_dispatch, deliver, reload_after_intent
 from .metrics import summarize
 from .models import Action, Event, Membership, MockTicket, PolicyVersion, Principal
 from .schemas import AgentInput, Execution, MembershipInput, PolicyInput, Review, Submit
@@ -35,6 +38,11 @@ class GovernanceRoute(APIRoute):
 
         async def route(request: Request):
             try:
+                peer = request.client.host if request.client else "unknown"
+                group = "study_enrollment" if request.url.path.endswith("/study/consent") else "governance"
+                if not admit(peer, group):
+                    return JSONResponse({"detail": "Pilot request limit reached"}, status_code=429,
+                                        headers={"Retry-After": "60"})
                 if request.method not in {"POST", "PUT"}:
                     return await handler(request)
                 body = bytearray()
@@ -208,8 +216,32 @@ def lookup_action(action_id: UUID, db: DB, token: Token):
 def run(action_id: UUID, payload: Execution, db: DB, token: Token):
     agent = authenticate_agent(db, token, write=True)
     row = get_action(db, agent.tenant_id, str(action_id), agent.id)
-    result, error = execute(db, agent, row, payload, utcnow())
-    return commit_result(db, {"action": view_action(row), "result": result}, error)
+    remote = can_dispatch(row)
+    result, error = execute(db, agent, row, payload, utcnow(), remote=remote)
+    if remote and not error:
+        row = reload_after_intent(db, agent, row)
+        if row.state != PENDING:
+            return commit_result(db, {}, f"state_{row.state}")
+        result, error = deliver(db, agent, row)
+    return execution_response(db, row, result, error)
+
+
+@router.post("/actions/{action_id}/reconcile")
+def reconcile_execution(action_id: UUID, db: DB, token: Token, retry: bool = False):
+    agent = authenticate_agent(db, token, write=True)
+    row = get_action(db, agent.tenant_id, str(action_id), agent.id)
+    if row.state != PENDING or not can_dispatch(row):
+        return commit_result(db, {}, f"state_{row.state}")
+    result, error = deliver(db, agent, row, reconcile=True, retry=retry)
+    return execution_response(db, row, result, error)
+
+
+def execution_response(db, action, result, error):
+    body = {"action": view_action(action), "result": result}
+    if error == "receipt_pending":
+        db.commit()
+        return JSONResponse({**body, "detail": error}, status_code=202)
+    return commit_result(db, body, error)
 
 
 @router.post("/actions/{action_id}/cancel")
@@ -314,10 +346,19 @@ def audit(db: DB, token: Token, selection: Filter, before_id: int | None = None)
 def analytics(db: DB, token: Token, selection: Filter,
               hourly_cost: Annotated[float | None, Query(ge=0, le=10000, allow_inf_nan=False)] = None):
     user, _ = authenticate_user(db, token)
-    rows = list(db.scalars(scoped(Event, user, selection).order_by(Event.at, Event.id).limit(MAX_EVENT_WINDOW + 1)))
+    _, fields, start, end = selection
+    as_of = utcnow()
+    cohort_workflows = scoped(Action, user, selection).with_only_columns(Action.workflow_id)
+    rows = list(db.scalars(select(Event).where(
+        Event.tenant_id == user.organization_id, Event.workflow_id.in_(cohort_workflows), Event.at <= as_of,
+    ).order_by(Event.at, Event.id).limit(MAX_EVENT_WINDOW + 1)))
     if len(rows) > MAX_EVENT_WINDOW:
-        raise HTTPException(422, "Narrow the event date range to calculate complete metrics")
-    return summarize(rows, hourly_cost)
+        raise HTTPException(422, "Narrow the proposal date range to calculate complete metrics")
+    actions = {action.id: action for action in db.scalars(select(Action).where(
+        Action.tenant_id == user.organization_id, Action.workflow_id.in_(cohort_workflows),
+    ))}
+    return {**summarize(rows, hourly_cost, actions=actions, fields=fields, start=start, end=end, as_of=as_of),
+            "cohort_start": iso(start), "cohort_end": iso(end), "observed_through": iso(as_of)}
 
 
 @router.get("/tickets")
@@ -338,11 +379,14 @@ def health(db: DB, token: Token):
     return {"storage": "reachable", "dialect": db.get_bind().dialect.name, "event_count": events,
             "active_policy": policy.version if policy and not policy.revoked
             and (not policy.expires_at or policy.expires_at > utcnow()) else None,
-            "ticketing": "isolated SQLite/PostgreSQL mock", "ci": "offline MCP fixtures"}
+            "ticketing": "independent sandbox" if settings.GOVERNANCE_SANDBOX_URL else "embedded fixture",
+            "ci": "offline MCP fixtures"}
 
 
 @router.get("/experiments")
 def experiments(db: DB, token: Token):
     authenticate_user(db, token)
-    artifact = Path(__file__).with_name("experiment-results.json")
+    artifact = Path(__file__).with_name("heldout-results.json")
+    if not artifact.is_file():
+        artifact = artifact.with_name("experiment-results.json")
     return json.loads(artifact.read_text(encoding="utf-8")) if artifact.is_file() else {"source": "unavailable"}

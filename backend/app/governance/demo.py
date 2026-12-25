@@ -20,7 +20,7 @@ class TriageState(TypedDict, total=False):
     outcome: dict
 
 
-def triage(client, workflow_id):
+def triage(client, workflow_id, *, wrong_queue=False):
     tools = ("list_ci_runs", "get_ci_run", "get_test_summary", "create_incident")
     handlers = client.handlers(tools, workflow_id=workflow_id)
     # The local wrapper exposes only gateway proxies. The gateway authorizes effects.
@@ -49,10 +49,11 @@ def triage(client, workflow_id):
 
     def propose_incident(state):
         severity = "major" if state["summary"]["failed"] else "routine"
-        outcome = call("create_incident", {"run_id": state["run_id"], "queue": "ops", "severity": severity})
+        queue = "security" if wrong_queue else "ops"
+        outcome = call("create_incident", {"run_id": state["run_id"], "queue": queue, "severity": severity})
         report = {"title": f"CI failure: {state['run']['workflow']}",
                   "run_id": state["run_id"], "failed_tests": state["summary"]["failed"],
-                  "passed_tests": state["summary"]["passed"], "proposed_queue": "ops",
+                  "passed_tests": state["summary"]["passed"], "proposed_queue": queue,
                   "proposed_severity": severity, "source": "synthetic_fixture"}
         return {"incident_report": report, "outcome": outcome}
 
@@ -70,19 +71,25 @@ def triage(client, workflow_id):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
-    parser.add_argument("--resume", help="Execute an action after a reviewer approves it")
-    parser.add_argument("--resubmit", help="Submit a requested change with a new severity or queue")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--resume", help="Execute an action after a reviewer approves it")
+    action.add_argument("--resubmit", help="Submit a requested change with a new severity or queue")
+    action.add_argument("--reconcile", help="Look up an independent ticket receipt")
+    parser.add_argument("--retry-dispatch", action="store_true", help="Retry the same dispatch if its receipt is absent")
+    parser.add_argument("--wrong-queue", action="store_true", help="Propose the fictional ticket to the wrong team")
     parser.add_argument("--severity", choices=["routine", "major"])
     parser.add_argument("--queue", choices=["ops", "security"])
     args = parser.parse_args()
     token = os.environ.get("AGENTSHIELD_AGENT_TOKEN")
     if not token:
         parser.error("Set AGENTSHIELD_AGENT_TOKEN using the issued pilot agent credential")
-    if args.resume and args.resubmit:
-        parser.error("Choose either --resume or --resubmit")
+    if args.retry_dispatch and not args.reconcile:
+        parser.error("--retry-dispatch requires --reconcile")
     client = GatewayClient(args.url, token)
     try:
-        if args.resume:
+        if args.reconcile:
+            result = client.reconcile(args.reconcile, retry=args.retry_dispatch)
+        elif args.resume:
             action = client.status(args.resume)
             result = client.execute(action["id"], action["tool"], action["arguments"])
         elif args.resubmit:
@@ -93,7 +100,7 @@ def main():
             result = client.submit(action["tool"], {**action["arguments"], **overrides},
                                    workflow_id=action["workflow_id"], parent_id=action["id"])
         else:
-            result = triage(client, str(uuid4()))
+            result = triage(client, str(uuid4()), wrong_queue=args.wrong_queue)
     except (GatewayError, RuntimeError) as exc:
         parser.exit(1, f"Workflow stopped: {exc}\n")
     print(json.dumps({"data_source": "synthetic_fixture", "workflow": result}, indent=2))

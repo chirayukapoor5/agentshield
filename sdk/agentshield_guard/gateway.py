@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from math import isfinite
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -14,6 +15,7 @@ class GatewayError(RuntimeError):
         super().__init__(code)
         self.status = status
         self.code = code
+        self.retryable = status in {0, 429, 502, 503, 504}
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -30,6 +32,10 @@ class GatewayClient:
                 or address.username or address.password or address.query or address.fragment or address.path not in ("", "/")
                 or (address.scheme == "http" and address.hostname not in {"127.0.0.1", "localhost", "::1"})):
             raise ValueError("Use a trusted HTTPS origin or a loopback HTTP origin")
+        if not isinstance(agent_token, str) or not agent_token or any(char.isspace() for char in agent_token):
+            raise ValueError("Provide the issued agent token without whitespace")
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not isfinite(timeout) or not 0 < timeout <= 120:
+            raise ValueError("Use a request timeout above zero and at most 120 seconds")
         self.base = url.rstrip("/") + "/api/v2/governance"
         self._agent_token = agent_token
         self._timeout = timeout
@@ -66,8 +72,13 @@ class GatewayClient:
         return self._request("POST", f"/actions/{UUID(str(action_id))}/execute",
                              {"tool": tool, "arguments": arguments})
 
-    def call(self, tool, arguments, *, workflow_id):
-        action = self.submit(tool, arguments, workflow_id=workflow_id)
+    def reconcile(self, action_id, *, retry=False):
+        """Check the independent receipt. Retry only with the same dispatch identity."""
+        query = "?retry=true" if retry else ""
+        return self._request("POST", f"/actions/{UUID(str(action_id))}/reconcile{query}")
+
+    def call(self, tool, arguments, *, workflow_id, request_id=None):
+        action = self.submit(tool, arguments, workflow_id=workflow_id, request_id=request_id)
         return self.execute(action["id"], tool, arguments) if action["state"] == "allowed" else {"action": action}
 
     def handlers(self, tools, *, workflow_id):

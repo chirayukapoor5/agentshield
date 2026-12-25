@@ -1,7 +1,7 @@
 """Persistent governance records. Legacy scanner models have their own lifecycle."""
 
 from sqlalchemy import (
-    Boolean, Column, DateTime, ForeignKey, Index, Integer, JSON, String,
+    Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, JSON, String,
     UniqueConstraint,
 )
 
@@ -109,3 +109,29 @@ class MockTicket(Base):
     created_at = Column(DateTime, nullable=False)
 
     __table_args__ = (UniqueConstraint("tenant_id", "run_id"),)
+
+
+class StudySession(Base):
+    __tablename__ = "gov_study_sessions"
+
+    id = Column(String(36), primary_key=True)
+    token_digest = Column(String(64), unique=True, nullable=False)
+    consent_version = Column(String(16), nullable=False)
+    condition = Column(String(16), nullable=False)
+    plan = Column(JSON, nullable=False)
+    consented_at = Column(DateTime, nullable=False)
+    completed_at = Column(DateTime)
+    withdrawn_at = Column(DateTime)
+
+
+class StudyAnswer(Base):
+    __tablename__ = "gov_study_answers"
+
+    session_id = Column(String(36), ForeignKey("gov_study_sessions.id"), primary_key=True)
+    position = Column(Integer, primary_key=True)
+    case_id = Column(String(48), nullable=False)
+    shown_at = Column(DateTime, nullable=False)
+    decided_at = Column(DateTime)
+    active_seconds = Column(Float)
+    decision = Column(String(24))
+    reason = Column(String(32))
