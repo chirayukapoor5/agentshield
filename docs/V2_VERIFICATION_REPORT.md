@@ -9,7 +9,10 @@
 | V2 legacy backend and governance on SQLite | 56 passed, including 10 governance tests |
 | V2 governance on PostgreSQL 16 | 10 passed |
 | V2 SDK, MCP and stress selection | 189 passed |
-| Database migrations | SQLite and PostgreSQL reached `0002_governance_pilot`; PostgreSQL Alembic schema check found no drift |
+| Database migrations | SQLite and PostgreSQL reached `0002_governance_pilot`. Alembic reported no schema drift on either. |
+| Docker Compose | API, UI and PostgreSQL started with loopback-bound UI and API. Chromium completed the same approval workflow against Compose PostgreSQL. |
+| Production frontend build | Next.js build passed with lint and TypeScript checks. |
+| Guarded MCP stdio adapter | Discovered governed tools and executed a sanitized fixture read through a real subprocess. |
 | Browser | Chromium verified login, pending request, authorized mock execution, audit, filtered analytics, experiment results and mobile layout |
 | Paired comparative scenario runner | 36 synthetic scenario-strategy runs; no human participation |
 
@@ -28,7 +31,7 @@ The following images are real Chromium captures from a running local API and das
 
 ## Performance
 
-One local Windows run used Python 3.12.10 and an Intel Core i5-10300H, 4 cores and 8 logical processors. FastAPI was exercised in-process through TestClient, using file-backed SQLite, a single tenant and four workers for the concurrent phase. It includes local framework and test transport overhead and omits WAN costs and actual reviewer waiting.
+One local Windows run used Python 3.12.10 and an Intel Core i5-10300H, 4 cores and 8 logical processors, and 8 GB of RAM. FastAPI was exercised in-process through TestClient, using file-backed SQLite, a single tenant and four workers for the concurrent phase. It includes local framework and test transport overhead and omits WAN costs and actual reviewer waiting.
 
 | Operation | N | Median | P95 |
 |---|---:|---:|---:|
