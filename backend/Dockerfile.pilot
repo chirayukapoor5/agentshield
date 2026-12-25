@@ -1,0 +1,12 @@
+FROM python:3.12.10-slim
+
+WORKDIR /workspace
+COPY backend/requirements*.txt ./backend/
+COPY sdk ./sdk
+COPY integrations/mcp_ci ./integrations/mcp_ci
+RUN python -m pip install --no-cache-dir -r backend/requirements-pilot.txt
+COPY backend ./backend
+WORKDIR /workspace/backend
+EXPOSE 8000
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+

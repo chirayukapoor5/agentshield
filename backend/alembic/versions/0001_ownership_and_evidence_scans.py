@@ -29,7 +29,8 @@ def _add_missing_columns(table: str, columns: dict[str, sa.Column]) -> None:
 
 def upgrade() -> None:
     bind = op.get_bind()
-    Base.metadata.create_all(bind=bind)
+    Base.metadata.create_all(bind=bind, tables=[table for table in Base.metadata.sorted_tables
+                                                if not table.name.startswith("gov_")])
 
     _add_missing_columns("websites", {
         "verification_token_hash": sa.Column("verification_token_hash", sa.String(length=64), nullable=True),

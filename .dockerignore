@@ -1,0 +1,13 @@
+**/.git
+**/.venv*
+**/node_modules
+**/.next
+**/__pycache__
+**/.pytest_cache
+**/build
+**/*.egg-info
+**/*.db
+**/*.sqlite3
+**/.env
+**/*.local.json
+
