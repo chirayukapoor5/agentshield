@@ -1,5 +1,54 @@
 # AgentShield
 
+## Enterprise governance pilot
+
+AgentShield V2 adds a centralized policy gateway, persistent human review, controlled mock ticket execution and approval analytics. The offline LangGraph workflow reads sanitized CI fixture data over MCP. The dashboard uses persisted decisions and outcome events. No model API, GitHub write access or external ticket service is required.
+
+| Start here | Evidence |
+|---|---|
+| Local setup and demo below | [Baseline reproduction](docs/V2_BASELINE_VERIFICATION.md), [verification and screenshots](docs/V2_VERIFICATION_REPORT.md) |
+| [Architecture](docs/ENTERPRISE_ARCHITECTURE.md) and [policy controls](docs/POLICY_ENFORCEMENT.md) | [Threat model and control mapping](docs/THREAT_MODEL_V2.md) |
+| [Metric definitions](docs/APPROVAL_INTELLIGENCE_METRICS.md) and [business case](docs/BUSINESS_CASE.md) | [Experiment design](docs/EXPERIMENTAL_METHODOLOGY.md) and [measured results](docs/EXPERIMENT_RESULTS.md) |
+| [Runbook](docs/OPERATIONS_RUNBOOK.md) and [pilot plan](docs/ENTERPRISE_PILOT_PLAN.md) | [Research report](docs/RESEARCH_REPORT_FOR_ALY.md), [delivery summary](docs/DELIVERY_SUMMARY.md), [interview preparation](docs/INTERVIEW_PREPARATION.md) |
+
+### Compose with PostgreSQL
+
+From the repository root:
+
+```sh
+docker compose -f docker-compose.pilot.yml up --build -d
+docker compose -f docker-compose.pilot.yml exec api python -m app.governance.seed
+```
+
+Set a local pilot password when prompted. Copy the issued agent token to your shell as `AGENTSHIELD_AGENT_TOKEN`. Use the printed reviewer email and the password you just set to sign in at [the local governance dashboard](http://127.0.0.1:3000/governance).
+
+```sh
+docker compose -f docker-compose.pilot.yml exec -e AGENTSHIELD_AGENT_TOKEN api python -m app.governance.demo
+# Review the pending action in the dashboard, then substitute its action ID.
+docker compose -f docker-compose.pilot.yml exec -e AGENTSHIELD_AGENT_TOKEN api python -m app.governance.demo --resume ACTION_ID
+```
+
+Once executed, inspect the mock ticket on **Overview**, the linked events in **Audit history**, and the persisted figures in **Analytics**. The workflow can exercise a request for changes with `--resubmit ACTION_ID --queue ops --severity routine`; amend the arguments to differ from the original proposal. A separate seed slug creates a fresh sandbox when the default fixture ticket already exists. The local MCP gateway adapter is available with `python -m agentshield_mcp_ci.pilot` and uses the same agent credential. Its default transport is stdio.
+
+### Lightweight laptop setup with SQLite
+
+Use Python 3.12 and Node 22. Activate a local virtual environment and run:
+
+```sh
+python -m pip install -r backend/requirements-pilot.txt
+cd backend
+# Copy env.pilot.example to .env if you want the dedicated pilot defaults.
+python -m alembic upgrade head
+python -m app.governance.seed
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal run `cd frontend`, `npm ci`, then `npm run dev -- --hostname 127.0.0.1`. In a third terminal using the same Python environment, set `AGENTSHIELD_AGENT_TOKEN`, run `python -m app.governance.demo` from `backend`, approve in the dashboard, and run `python -m app.governance.demo --resume ACTION_ID`. PowerShell can set the session environment with `$env:AGENTSHIELD_AGENT_TOKEN = 'issued-token'`.
+
+![Local governance overview showing a persisted mock incident](docs/images/v2-overview.png)
+
+The pilot protects only tools routed through its supported gateway. The current CI data and ticket system are fictional. Independent downstream idempotency, enterprise SSO, production retention and human research remain pilot expansion work.
+
 ## Demo experiences
 
 | Experience | What you can try | Open or run |
