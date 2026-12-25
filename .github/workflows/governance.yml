@@ -100,6 +100,10 @@ jobs:
       - run: python -m pip install -r backend/requirements-pilot.txt playwright==1.57.0
       - run: python -m playwright install --with-deps chromium
       - run: npm --prefix frontend ci
+      - name: Verify that Compose allows the configured dashboard port
+        run: |
+          PILOT_WEB_PORT=3011 docker compose -f docker-compose.pilot.yml config --format json |
+            jq -e '(.services.api.environment.CORS_ORIGINS | split(",")) == ["http://127.0.0.1:3011", "http://localhost:3011"]'
       - name: Run the guided correction against independent storage
         run: python scripts/run_isolated_governance.py --timeout-recovery --screenshots .ci-browser/screenshots --logs .ci-browser/logs
       - uses: actions/upload-artifact@v4

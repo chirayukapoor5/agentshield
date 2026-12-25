@@ -14,9 +14,11 @@ async function post<T>(path: string, token: string, body?: unknown): Promise<T> 
     method: 'POST', headers: {...(token ? {Authorization:'Bearer '+token} : {}),
       ...(body === undefined ? {} : {'Content-Type':'application/json'})},
     ...(body === undefined ? {} : {body:JSON.stringify(body)}),
+  }).catch(() => {
+    throw new Error('Could not reach the study service. Check that the local pilot is running, then try again.');
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.detail || 'Study request failed.');
+  if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Study request failed.');
   return result;
 }
 

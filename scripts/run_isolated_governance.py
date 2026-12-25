@@ -79,6 +79,7 @@ def main():
             **os.environ,
             "DATABASE_URL": os.getenv("PILOT_E2E_DATABASE_URL", f"sqlite:///{(state / 'gateway.db').as_posix()}"),
             "LEGACY_DEMO_ENABLED": "false",
+            "GOVERNANCE_STUDY_ENABLED": "true",
             "CORS_ORIGINS": web,
             "NEXT_PUBLIC_API_URL": gateway,
             "GOVERNANCE_SANDBOX_URL": ticketing,
@@ -115,7 +116,7 @@ def main():
             stack.callback(close, process)
             ready(url)
         command = [PYTHON, "scripts/verify_governance_browser.py", "--web", web, "--api", gateway,
-                   "--sandbox", ticketing]
+                   "--sandbox", ticketing, "--verify-study"]
         if args.timeout_recovery:
             command.append("--timeout-recovery")
         if args.screenshots:

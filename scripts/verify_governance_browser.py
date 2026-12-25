@@ -131,6 +131,19 @@ def verify(args, screenshots):
         expect(page.get_by_text("Completed · ticket created", exact=True)).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         capture(page, "mobile")
+        if args.verify_study:
+            page.goto(args.web + "/governance/study")
+            begin_study = page.get_by_role("button", name="Start the study")
+            expect(begin_study).to_be_disabled()
+            page.get_by_role("checkbox", name="I agree", exact=False).check()
+            begin_study.click()
+            expect(page.get_by_text("Request 1 of 6", exact=True)).to_be_visible()
+            page.get_by_role("button", name="Withdraw my responses").click()
+            expect(page.get_by_role("status")).to_have_text("Your session has been excluded from study results.")
+            summary = httpx.get(args.api + GOV + "/study/summary", headers=admin)
+            summary.raise_for_status()
+            assert summary.json()["consented"] == 0
+            print("Chromium verified study consent and withdrawal in the isolated test database.")
         browser.close()
     if os.environ.get("AGENTSHIELD_E2E_RESULTS"):
         artifact = {
@@ -160,6 +173,7 @@ def main():
     parser.add_argument("--sandbox", default="http://127.0.0.1:8100")
     parser.add_argument("--screenshots", type=Path)
     parser.add_argument("--timeout-recovery", action="store_true")
+    parser.add_argument("--verify-study", action="store_true", help="Enroll and withdraw only in a disposable test database")
     args = parser.parse_args()
     with TemporaryDirectory() as temporary:
         stage = Path(temporary)
