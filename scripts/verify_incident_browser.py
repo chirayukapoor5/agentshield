@@ -82,6 +82,9 @@ def verify(args, operator):
         def open_evidence(team):
             card = page.locator("article").filter(has_text=team)
             expect(card.get_by_role("button", name="Record decision")).to_be_disabled()
+            card.get_by_label("Decision").select_option("request_changes")
+            expect(card.get_by_role("button", name="Record decision")).to_be_enabled()
+            card.get_by_label("Decision").select_option("approve")
             card.get_by_role("button", name="Load evidence").click()
             expect(card.get_by_text("Assignment queue: ops.", exact=False)).to_be_visible(timeout=10_000)
             expect(card.get_by_text("checkout-ownership.md · version 1", exact=False)).to_be_visible()

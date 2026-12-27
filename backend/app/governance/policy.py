@@ -83,3 +83,7 @@ def action_preview(tool, arguments):
     context = context_for(tool, arguments)
     consequence = "Create one incident in the isolated ticket store" if context["state_changing"] else "Read synthetic CI metadata"
     return {**context, "consequence": consequence, "source": "synthetic_fixture"}
+
+
+def can_read_incident_evidence(agent, policy, run_id, now):
+    return evaluate(agent, policy, "get_test_summary", {"run_id": run_id}, now).effect == "ALLOW"

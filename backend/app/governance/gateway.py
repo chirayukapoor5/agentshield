@@ -13,7 +13,7 @@ from app.models.models import Organization
 
 from .avyentra import AvyentraClient, EvidenceError, configured, eligible, review_binding
 from .models import Action, Event, PolicyVersion
-from .policy import MODELS, Decision, action_preview, evaluate, normalize
+from .policy import MODELS, Decision, action_preview, can_read_incident_evidence, evaluate, normalize
 from .ticketing import ExecutionError, create_ticket
 
 
@@ -132,9 +132,13 @@ def submit(db, agent, request, now):
     if request.parent_id:
         parent = get_action(db, agent.tenant_id, str(request.parent_id), agent.id)
         retry = parent.state == "failed" and parent.fingerprint == digest
-        modified = (parent.state == "changes_requested" and parent.fingerprint != digest
+        parent_snapshot = (parent.evidence or {}).get("snapshot")
+        refreshed = bool(parent_snapshot and request.evidence_snapshot and parent_snapshot != request.evidence_snapshot)
+        modified = (parent.state == "changes_requested" and (parent.fingerprint != digest or refreshed)
                     or parent.state == "invalidated" and bool(parent.evidence))
-        has_child = db.scalar(select(Action.id).where(Action.parent_id == parent.id).limit(1))
+        has_child = db.scalar(select(Action.id).where(
+            Action.parent_id == parent.id, Action.state != "denied",
+        ).limit(1))
         if (has_child or parent.workflow_id != str(request.workflow_id) or tool != parent.tool
                 or not (retry or modified)):
             emit(db, "resubmission_blocked", now, actor, action=parent)
@@ -149,6 +153,8 @@ def submit(db, agent, request, now):
     if evidence_required and decision.effect != "DENY":
         trace = str(request.workflow_id)
         try:
+            if not can_read_incident_evidence(agent, policy, args["run_id"], now):
+                raise EvidenceError("incident_evidence_read_not_authorized")
             bundle, elapsed = AvyentraClient().collect(args["run_id"], trace)
             evidence = bundle.audit_binding(request.evidence_snapshot, elapsed)
             if not eligible(bundle):
@@ -212,14 +218,25 @@ def review(db, action, user, role, payload, now):
         return "escalated_to_admin"
     snapshot = (action.evidence or {}).get("snapshot")
     actor = f"user:{user.id}"
+    if (payload.decision == "approve" and action.tool == "create_incident"
+            and configured(db, action.tenant_id) and not snapshot):
+        action.state = "invalidated"
+        emit(db, "approval_blocked", now, actor, action=action, reason="evidence_binding_required")
+        return "evidence_binding_required"
     if snapshot and payload.decision == "approve":
-        if payload.evidence_binding != review_binding(action.fingerprint, snapshot):
+        if payload.evidence_binding != review_binding(action, user.id):
             emit(db, "approval_blocked", now, actor, action=action, reason="evidence_review_binding_required")
             return "evidence_review_binding_required"
         if not check_evidence(db, action, actor, stage="approval"):
             action.state = "invalidated"
             emit(db, "approval_blocked", now, actor, action=action, reason="evidence_changed_or_unavailable")
             return "evidence_changed_or_unavailable"
+        now = utcnow()
+        tick_action(db, action, now)
+        if action.state != "pending":
+            return "approval_unavailable"
+        if action.escalated_at and role != "admin":
+            return "escalated_to_admin"
     action.state = {"approve": "approved", "reject": "rejected", "request_changes": "changes_requested"}[payload.decision]
     action.reviewer_id = user.id
     action.reviewed_at = now
@@ -280,6 +297,10 @@ def execute(db, agent, action, payload, now, *, remote=False):
         action.state = "invalidated"
         emit(db, "execution_blocked", now, actor, action=action, reason="evidence_binding_or_sandbox_required")
         return None, "evidence_binding_or_sandbox_required"
+    if bound and not can_read_incident_evidence(agent, policy, action.arguments["run_id"], now):
+        action.state = "invalidated"
+        emit(db, "execution_blocked", now, actor, action=action, reason="incident_evidence_read_not_authorized")
+        return None, "incident_evidence_read_not_authorized"
     current = evaluate(agent, policy, action.tool, action.arguments, now, evidence_required=bound)
     emit(db, "policy_rechecked", now, actor, action=action, effect=current.effect, reason=current.reason,
          current_version=policy.version if policy else None)

@@ -65,8 +65,14 @@ docker compose -p incident-evidence -f docker-compose.pilot.yml -f docker-compos
 
 Use a fresh Compose project name for a new independent demonstration. To stop the current project while retaining its audit records and fixtures, run the same Compose command with `stop`. The two services retain their separate startup instructions. [AgentShield deployment](deployment.md) · [Avyentra repository](https://github.com/chirayukapoor5/Avyentra-AI-Powered-Enterprise-Platform)
 
+To renew the Avyentra reader credential on an existing demo, run a one-off initializer. This preserves current document visibility and revokes the credential it replaces.
+
+```powershell
+docker compose -p incident-evidence -f docker-compose.pilot.yml -f docker-compose.incident.yml run --rm --no-deps evidence-init python -m app.knowledge.incident_seed --key-file /evidence-key/reader.key --rotate-reader
+```
+
 ## Integrate a client
 
 Agent credentials call `POST /api/v2/governance/incident-evidence` with `run_id` and `workflow_id`. The gateway requires the authorized CI summary read and chooses the Checkout categories server-side. Include the returned `snapshot` as `evidence_snapshot` on `POST /actions`. A separate reviewer opens `GET /approvals/{id}/evidence` and submits its `binding` as `evidence_binding` with their approval. Existing resume and reconcile APIs are unchanged. `GET /events` ties the references, decisions, approval and receipt together with the workflow ID. [AgentShield OpenAPI](contracts/incident-openapi.json)
 
-Operator configuration names a local tenant slug, the expected Avyentra workspace, the Avyentra origin, and a mounted file containing the reader capability. These values come from deployment, and the request token resolves into AgentShield's own organization record. Restoring evidence after a denial requires a new proposal. If an already reviewed snapshot changes, reload the records, submit a fresh proposal and get separate approval. An ambiguous timeout uses the existing receipt lookup. Retry only with the same dispatch identity and live authorization and evidence. [Threat model](INCIDENT_THREAT_MODEL.md) · [Existing CI MCP contract](contracts/ci-mcp-tools.json)
+Operator configuration names a local tenant slug, the expected Avyentra workspace, the Avyentra origin, and a mounted file containing the reader capability. Set all four values for the evidence connector, and check that the slug matches the seeded tenant. Evidence-bound ticket proposals require both the read policy and write policy. A reviewer can reject a request or request changes while the evidence source is unavailable. If the evidence changes, resubmit with a new snapshot and obtain a fresh approval, even when the ticket fields are unchanged. An ambiguous timeout uses the existing receipt lookup. Retry only with the same dispatch identity and live authorization and evidence. [Threat model](INCIDENT_THREAT_MODEL.md) · [Existing CI MCP contract](contracts/ci-mcp-tools.json)

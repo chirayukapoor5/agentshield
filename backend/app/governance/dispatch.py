@@ -7,7 +7,7 @@ from .downstream import OutcomeUnknown, SandboxClient
 from .gateway import check_evidence, emit, get_action, latest_policy, lock_tenant, start_write, utcnow
 from .avyentra import configured
 from .models import MockTicket
-from .policy import evaluate
+from .policy import can_read_incident_evidence, evaluate
 
 PENDING = "dispatch_pending"
 
@@ -34,6 +34,7 @@ def deliver(db, agent, action, *, reconcile=False, retry=False):
             if (not agent.active or agent.expires_at <= now or now >= action.expires_at or policy is None
                     or policy.version != action.policy_version or fresh.effect != action.decision
                     or fresh.effect == "DENY" or required != bound or (bound and action.reviewer_id is None)
+                    or (bound and not can_read_incident_evidence(agent, policy, action.arguments["run_id"], now))
                     or owner is None or not owner.is_active or owner.organization_id != action.tenant_id):
                 emit(db, "dispatch_retry_blocked", now, actor, action=action, reason="authorization_no_longer_valid")
                 return None, "receipt_pending"

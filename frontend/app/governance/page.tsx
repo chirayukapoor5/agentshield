@@ -82,6 +82,7 @@ export default function Pilot() {
   const [policies, setPolicies] = useState<Row[]>([]);
   const [approvals, setApprovals] = useState<Action[]>([]);
   const [evidence, setEvidence] = useState<Record<string, Evidence>>({});
+  const [reviewDecisions, setReviewDecisions] = useState<Record<string, string>>({});
   const [metrics, setMetrics] = useState<Row>({});
   const [events, setEvents] = useState<Row[]>([]);
   const [experiment, setExperiment] = useState<Row>({});
@@ -208,7 +209,7 @@ export default function Pilot() {
             <label>From<input type="datetime-local" value={filters.start} onChange={e => setFilters({...filters, start:e.target.value})} /></label>
             <label>Before<input type="datetime-local" value={filters.end} onChange={e => setFilters({...filters, end:e.target.value})} /></label>
             <button className={css.secondary}>Apply filters</button><button type="button" className={css.secondary} onClick={() => {setFilters(initialFilters); setApplied(initialFilters);}}>Clear</button>
-          </form>}
+              </form>}
         {error && <p className={css.error} role="alert">{error}</p>}{message && <p className={css.banner} role="status">{message}</p>}
         {busy && <p className={css.muted} role="status">Loading gateway data…</p>}
 
@@ -295,12 +296,15 @@ export default function Pilot() {
                   decision:form.get('decision'),reason:form.get('reason'),reviewer_seconds:null,
                   ...(action.evidence_bound ? {evidence_binding: evidence[action.id]?.binding} : {}),
                 },'Review decision recorded');
-              }}><label>Decision<select name="decision" onChange={e => {
+              }}><label>Decision<select name="decision" value={reviewDecisions[action.id] ?? 'approve'} onChange={e => {
+                const decision = e.currentTarget.value;
+                setReviewDecisions(previous => ({...previous, [action.id]: decision}));
                 const reason = e.currentTarget.form?.elements.namedItem('reason');
-                if (reason instanceof HTMLSelectElement) reason.value = e.currentTarget.value === 'approve' ? 'verified' : 'incorrect_queue';
+                if (reason instanceof HTMLSelectElement) reason.value = decision === 'approve' ? 'verified' : 'incorrect_queue';
               }}><option value="approve">Approve</option><option value="reject">Reject</option><option value="request_changes">Request changes</option></select></label>
               <label>Reason<select name="reason">{Object.entries(reviewReasons).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-              <button disabled={busy || (action.evidence_bound && !evidence[action.id])}>Record decision</button></form>}
+              <button disabled={busy || (action.evidence_bound && !evidence[action.id] &&
+                (reviewDecisions[action.id] ?? 'approve') === 'approve')}>Record decision</button></form>}
             {action.state === 'succeeded' && <p className={css.decisionHint}>The assistant created the ticket. Open Overview to see the ticket record.</p>}
             <details className={css.advanced}><summary>Technical details</summary><Pairs items={[
               ['Proposed arguments',<code key="arguments">{JSON.stringify(action.arguments)}</code>],

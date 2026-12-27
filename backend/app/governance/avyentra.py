@@ -101,14 +101,14 @@ class AvyentraClient:
         if fixture_run != 9002:
             raise EvidenceError("incident_evidence_unavailable")
         started = perf_counter()
-        headers = {"Authorization": f"Bearer {self.token}", "X-Trace-Id": str(trace)}
+        headers = {"Authorization": f"Bearer {self.token}", "X-Trace-Id": str(trace), "Accept-Encoding": "identity"}
         try:
             with httpx.Client(timeout=httpx.Timeout(1.0), trust_env=False, follow_redirects=False) as client:
                 with client.stream("POST", f"{self.base}/api/v1/evidence/{operation}", headers=headers,
                                    json={"categories": CATEGORIES, **extra}) as response:
                     response.raise_for_status()
                     body = bytearray()
-                    for block in response.iter_bytes(chunk_size=8192):
+                    for block in response.iter_raw():
                         if len(body) + len(block) > 400_000 or perf_counter() - started > 2:
                             raise EvidenceError("evidence_response_limit")
                         body.extend(block)
@@ -139,10 +139,11 @@ class AvyentraClient:
 def eligible(bundle):
     return all(group.status == "available"
                and any(item.status == "available" for item in group.passages)
-               and not any(item.excerpt_truncated for item in group.passages)
+               and not any(item.excerpt_truncated for item in group.passages if item.status == "available")
                for group in bundle.groups)
 
 
-def review_binding(action_fingerprint, snapshot):
-    """Bind the reviewer request to the exact action arguments and evidence snapshot."""
-    return sha256(json.dumps([action_fingerprint, snapshot], separators=(",", ":")).encode()).hexdigest()
+def review_binding(action, reviewer_id):
+    """Bind a review to one proposal, reviewer, and evidence snapshot."""
+    data = [action.id, reviewer_id, action.fingerprint, action.evidence["snapshot"]]
+    return sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()

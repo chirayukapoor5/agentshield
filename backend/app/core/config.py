@@ -1,6 +1,6 @@
 from secrets import token_urlsafe
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,7 +32,17 @@ class Settings(BaseSettings):
     VERIFICATION_LOCKOUT_MINUTES: int = 15
     MAX_CONCURRENT_SCANS: int = 2
     MAX_SCAN_PAGES: int = 12
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", hide_input_in_errors=True)
+
+    @model_validator(mode="after")
+    def evidence_connector_settings(self):
+        configured = (
+            self.GOVERNANCE_AVYENTRA_URL, self.GOVERNANCE_AVYENTRA_KEY_FILE,
+            self.GOVERNANCE_AVYENTRA_TENANT_SLUG, self.GOVERNANCE_AVYENTRA_WORKSPACE,
+        )
+        if any(configured) and not all(value.strip() for value in configured):
+            raise ValueError("Set all four GOVERNANCE_AVYENTRA settings to enable the evidence connector.")
+        return self
 
 
 settings = Settings()

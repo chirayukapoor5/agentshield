@@ -95,7 +95,7 @@ def main():
     parser.add_argument("--url", default="http://127.0.0.1:8000")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--resume", help="Execute an action after a reviewer approves it")
-    action.add_argument("--resubmit", help="Submit a requested change with a new severity or queue")
+    action.add_argument("--resubmit", help="Submit a requested correction or refresh the evidence")
     action.add_argument("--reconcile", help="Look up an independent ticket receipt")
     parser.add_argument("--retry-dispatch", action="store_true", help="Retry the same dispatch if its receipt is absent")
     parser.add_argument("--wrong-queue", action="store_true", help="Propose the fictional ticket to the wrong team")
@@ -117,8 +117,10 @@ def main():
             result = client.execute(action["id"], action["tool"], action["arguments"])
         elif args.resubmit:
             action = client.status(args.resubmit)
-            if not (args.severity or args.queue or (args.with_evidence and action["state"] == "invalidated")):
-                parser.error("Provide a changed severity or queue")
+            if action["state"] not in {"changes_requested", "invalidated", "failed"}:
+                parser.error("Choose the original action requesting correction or a fresh review")
+            if not (args.severity or args.queue or (args.with_evidence and action.get("evidence_bound"))):
+                parser.error("Provide a changed severity or queue, or refresh the bound evidence")
             evidence = client.incident_evidence(action["arguments"]["run_id"], workflow_id=action["workflow_id"]) if args.with_evidence else {}
             overrides = {key: value for key, value in {"severity": args.severity, "queue": args.queue}.items() if value}
             result = client.submit(action["tool"], {**action["arguments"], **overrides},

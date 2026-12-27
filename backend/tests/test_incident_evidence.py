@@ -1,12 +1,16 @@
 """Exercise evidence binding through the existing governance routes."""
 
+from datetime import timedelta
 from hashlib import sha256
 from uuid import UUID, uuid4
 
 import pytest
-from app.core.config import settings
+from pydantic import ValidationError
+
+from app.core.config import Settings, settings
 from app.governance import api, gateway
 from app.governance.avyentra import Bundle, CATEGORIES, EvidenceError
+from app.governance.models import Action, Principal
 from app.models.models import Organization
 from test_downstream_sandbox import set_up_sandbox, ticket_count
 from test_governance import ROOT, database, payload, pilot, propose, run  # noqa: F401
@@ -145,3 +149,77 @@ def test_unavailable_connector_never_falls_back_to_embedded_write(connected, mon
     assert authorize(client, who, action, binding).status_code == 200
     monkeypatch.setattr(settings, "GOVERNANCE_SANDBOX_URL", "")
     assert run(client, who, action).json()["detail"] == "evidence_binding_or_sandbox_required"
+
+
+def test_evidence_refresh_preserves_arguments_and_review_lineage(connected):
+    client, who, _, evidence = connected
+    initial = propose(client, who, {**payload(ARGS), "evidence_snapshot": SNAPSHOT})
+    evidence.snapshot = "b" * 64
+    assert details(client, who, initial).status_code == 409
+    correction = client.post(ROOT + f"/approvals/{initial['id']}/review", headers=who["reviewer"], json={
+        "decision": "request_changes", "reason": "insufficient_evidence",
+    })
+    assert correction.json()["state"] == "changes_requested"
+    evidence.unavailable = True
+    proposed = {**payload(ARGS, parent=initial["id"], workflow=initial["workflow_id"]),
+                "evidence_snapshot": evidence.snapshot}
+    assert propose(client, who, proposed)["state"] == "denied"
+    evidence.unavailable = False
+    revised = propose(client, who, {**proposed, "request_id": str(uuid4())})
+    assert revised["state"] == "pending" and revised["parent_id"] == initial["id"]
+    assert revised["fingerprint"] == initial["fingerprint"]
+
+
+def test_approval_is_specific_to_the_displayed_action(connected):
+    client, who, _, _ = connected
+    first = propose(client, who, {**payload(ARGS), "evidence_snapshot": SNAPSHOT})
+    second = propose(client, who, {**payload(ARGS), "evidence_snapshot": SNAPSHOT})
+    first_binding = details(client, who, first).json()["binding"]
+    second_binding = details(client, who, second).json()["binding"]
+    assert first_binding != second_binding
+    assert authorize(client, who, second, first_binding).status_code == 409
+    assert authorize(client, who, second, second_binding).status_code == 200
+
+
+def test_review_checks_deadline_after_loading_evidence(connected, database, monkeypatch):
+    client, who, _, evidence = connected
+    action = propose(client, who, {**payload(ARGS), "evidence_snapshot": SNAPSHOT})
+    binding = details(client, who, action).json()["binding"]
+    with database() as db:
+        deadline = db.get(Action, action["id"]).expires_at
+    original = evidence.verify
+
+    def finish_after_deadline(self, *args):
+        monkeypatch.setattr(gateway, "utcnow", lambda: deadline + timedelta(seconds=1))
+        return original(self, *args)
+
+    monkeypatch.setattr(evidence, "verify", finish_after_deadline)
+    assert authorize(client, who, action, binding).json()["detail"] == "approval_unavailable"
+    with database() as db:
+        assert db.get(Action, action["id"]).state == "expired"
+
+
+def test_incident_evidence_read_permission_applies_to_proposal_and_dispatch(
+        connected, database, tmp_path, monkeypatch):
+    client, who, _, evidence = connected
+    tickets = set_up_sandbox(tmp_path, monkeypatch)
+    request = {**payload(ARGS), "evidence_snapshot": SNAPSHOT}
+    action = propose(client, who, request)
+    binding = details(client, who, action).json()["binding"]
+    assert authorize(client, who, action, binding).status_code == 200
+    with database.begin() as db:
+        db.get(Principal, action["agent_id"]).tools = ["create_incident"]
+    previous_calls = evidence.calls
+    denied = propose(client, who, {**request, "request_id": str(uuid4())})
+    assert denied["reason"] == "incident_evidence_read_not_authorized"
+    assert evidence.calls == previous_calls
+    assert run(client, who, action).json()["detail"] == "incident_evidence_read_not_authorized"
+    assert ticket_count(tickets) == 0
+
+
+def test_partial_evidence_connector_configuration_is_rejected(monkeypatch):
+    for field in ("URL", "KEY_FILE", "TENANT_SLUG", "WORKSPACE"):
+        monkeypatch.delenv(f"GOVERNANCE_AVYENTRA_{field}", raising=False)
+    with pytest.raises(ValidationError, match="all four GOVERNANCE_AVYENTRA") as error:
+        Settings(_env_file=None, SECRET_KEY="expected-to-be-redacted", GOVERNANCE_AVYENTRA_URL="http://avyentra:8000")
+    assert "expected-to-be-redacted" not in str(error.value)

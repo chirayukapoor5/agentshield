@@ -27,7 +27,7 @@ from .gateway import (
 from .dispatch import PENDING, can_dispatch, deliver, reload_after_intent
 from .metrics import summarize
 from .models import Action, Event, Membership, MockTicket, PolicyVersion, Principal
-from .policy import evaluate
+from .policy import can_read_incident_evidence
 from .schemas import AgentInput, Execution, IncidentEvidence, MembershipInput, PolicyInput, Review, Submit
 
 MAX_BODY = 8192
@@ -217,9 +217,7 @@ def incident_evidence(payload: IncidentEvidence, response: Response, db: DB, tok
     agent = authenticate_agent(db, token, write=False)
     if not configured(db, agent.tenant_id):
         raise HTTPException(404, "Incident evidence unavailable")
-    decision = evaluate(agent, latest_policy(db, agent.tenant_id), "get_test_summary",
-                        {"run_id": payload.run_id}, utcnow())
-    if decision.effect != "ALLOW":
+    if not can_read_incident_evidence(agent, latest_policy(db, agent.tenant_id), payload.run_id, utcnow()):
         raise HTTPException(403, "Incident evidence read is not authorized")
     try:
         bundle, _ = AvyentraClient().collect(payload.run_id, payload.workflow_id)
@@ -305,7 +303,7 @@ def approval_evidence(action_id: UUID, response: Response, db: DB, token: Token)
     if bundle.snapshot != snapshot or not eligible(bundle):
         raise HTTPException(409, "Evidence changed. Ask the assistant to submit a fresh proposal.")
     response.headers["Cache-Control"] = "no-store"
-    return ReviewEvidence(**bundle.model_dump(), binding=review_binding(row.fingerprint, snapshot))
+    return ReviewEvidence(**bundle.model_dump(), binding=review_binding(row, user.id))
 
 
 @router.post("/approvals/reconcile")
