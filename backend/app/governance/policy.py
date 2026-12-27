@@ -45,7 +45,7 @@ def context_for(tool, arguments):
     }
 
 
-def evaluate(agent, policy, tool, arguments, now):
+def evaluate(agent, policy, tool, arguments, now, *, evidence_required=False):
     if tool not in MODELS:
         return Decision("DENY", "prohibited", "unregistered_tool")
     if tool not in agent.tools:
@@ -72,6 +72,8 @@ def evaluate(agent, policy, tool, arguments, now):
         return Decision("REQUIRE_APPROVAL", "review", "restricted_action_floor", selected["id"])
     if facts["state_changing"] and policy.strategy == "manual":
         return Decision("REQUIRE_APPROVAL", "review", "manual_review_strategy", selected["id"])
+    if evidence_required:
+        return Decision("REQUIRE_APPROVAL", "review", "evidence_review_required", selected["id"])
     return Decision("ALLOW", "low", "explicit_allow", selected["id"])
 
 

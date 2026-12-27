@@ -58,11 +58,17 @@ class GatewayClient:
         except (URLError, TimeoutError, ValueError):
             raise GatewayError(0, "gateway_unavailable") from None
 
-    def submit(self, tool, arguments, *, workflow_id, request_id=None, parent_id=None):
+    def submit(self, tool, arguments, *, workflow_id, request_id=None, parent_id=None, evidence_snapshot=None):
         return self._request("POST", "/actions", {
             "tool": tool, "arguments": arguments, "workflow_id": str(UUID(str(workflow_id))),
             "request_id": str(UUID(str(request_id))) if request_id else str(uuid4()),
             "parent_id": str(UUID(str(parent_id))) if parent_id else None,
+            **({"evidence_snapshot": evidence_snapshot} if evidence_snapshot is not None else {}),
+        })
+
+    def incident_evidence(self, run_id, *, workflow_id):
+        return self._request("POST", "/incident-evidence", {
+            "run_id": run_id, "workflow_id": str(UUID(str(workflow_id))),
         })
 
     def status(self, action_id):

@@ -32,6 +32,15 @@ type Action = {
   id: string; tool: string; agent_id: string; arguments: Row; context: Row | null; workflow_id: string;
   state: string; risk: string; reason: string; rule_id: string; policy_version: number;
   expires_at: string; escalated_at: string | null; reviewer: string | null; reviewed_at: string | null; review_reason: string | null;
+  evidence_bound?: boolean;
+};
+type Evidence = {
+  binding: string; trace_id: string;
+  groups: {category: string; status: string; passages: {
+    reference: {document_id: string; version: number; position: number};
+    source: string; section: string | null; page: number | null; excerpt: string;
+    status: string; effective_date: string | null;
+  }[]}[];
 };
 const initialFilters = { start: '', end: '', agent: '', workflow: '', risk: '', version: '' };
 const tools = ['list_ci_runs', 'get_ci_run', 'get_test_summary', 'create_incident'];
@@ -72,6 +81,7 @@ export default function Pilot() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [policies, setPolicies] = useState<Row[]>([]);
   const [approvals, setApprovals] = useState<Action[]>([]);
+  const [evidence, setEvidence] = useState<Record<string, Evidence>>({});
   const [metrics, setMetrics] = useState<Row>({});
   const [events, setEvents] = useState<Row[]>([]);
   const [experiment, setExperiment] = useState<Row>({});
@@ -93,6 +103,16 @@ export default function Pilot() {
   const admin = user?.role === 'admin';
   const reviewer = admin || user?.role === 'reviewer';
   const refresh = () => setRevision(value => value + 1);
+
+  async function loadEvidence(id: string) {
+    setError(''); setBusy(true);
+    setEvidence(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== id)));
+    try {
+      const result = await fetchData<Evidence>(root + '/approvals/' + id + '/evidence', token);
+      setEvidence(previous => ({...previous, [id]: result}));
+    } catch (e) {setError((e as Error).message);}
+    finally {setBusy(false);}
+  }
 
   useEffect(() => {
     if (!user || !token) return;
@@ -201,8 +221,8 @@ export default function Pilot() {
           ]}/></Panel><Panel title="Gateway status"><Pairs items={[
             ['Storage',str(health.storage)],['Database',str(health.dialect)],['Active policy version',str(health.active_policy)],['Organization audit events',str(health.event_count)],
           ]}/></Panel></div>
-          <Panel title="Recent mock incidents">{tickets.length ? <Table head={['CI run','Queue','Severity','Created','Action ID']}>
-            {tickets.map(row => <tr key={str(row.id)}><td>#{str(row.run_id)}</td><td>{str(row.queue)}</td><td>{str(row.severity)}</td><td>{when(row.created_at)}</td><td><code>{str(row.action_id)}</code></td></tr>)}</Table> :
+          <Panel title="Recent mock incidents">{tickets.length ? <Table head={['CI run','Queue','Severity','Created','Receipt ID','Action ID']}>
+            {tickets.map(row => <tr key={str(row.id)}><td>#{str(row.run_id)}</td><td>{str(row.queue)}</td><td>{str(row.severity)}</td><td>{when(row.created_at)}</td><td><code>{str(row.receipt_id)}</code></td><td><code>{str(row.action_id)}</code></td></tr>)}</Table> :
             <p className={css.muted}>No mock incidents recorded.</p>}</Panel>
         </>}
 
@@ -249,21 +269,38 @@ export default function Pilot() {
               ['Who is affected', action.arguments.queue === 'ops' ? 'IT Operations' : action.arguments.queue === 'security' ? 'Information Security' : str(action.context?.resource)],
               ['Priority', action.arguments.severity === 'major' ? 'Major' : 'Routine'],
               ['Why you need to review', action.reason === 'restricted_action_floor' ? 'This ticket has a sensitive destination or major priority.' : 'Your organization requires a person to review this type of action.'],
-              ['Source evidence', action.context?.source_evidence ? str(action.context.source_evidence) : 'No additional evidence supplied'],
+              ['Source evidence', action.evidence_bound ? 'Avyentra knowledge records' :
+                action.context?.source_evidence ? str(action.context.source_evidence) : 'No additional evidence supplied'],
             ]}/>
+            {reviewer && action.evidence_bound && ['pending', 'approved', 'succeeded'].includes(action.state) &&
+              <button className={css.secondary} disabled={busy} onClick={() => void loadEvidence(action.id)}>Load evidence</button>}
+            {evidence[action.id] && <section aria-label="Incident evidence">
+              <h4>Incident evidence</h4>
+              {evidence[action.id].groups.map(group => <section key={group.category}>
+                <h5>{group.category.replace('checkout-', '').replaceAll('-', ' ')}</h5>
+                {group.passages.map(item => <figure key={item.reference.document_id + ':' + item.reference.position}>
+                  <blockquote>{item.excerpt}</blockquote>
+                  <figcaption>{item.source} · version {item.reference.version}
+                    {item.section ? ' · ' + item.section : ''}{item.page ? ' · page ' + item.page : ''}
+                    {item.effective_date ? ' · effective ' + item.effective_date : ''} · {words(item.status)}
+                  </figcaption>
+                </figure>)}
+              </section>)}
+            </section>}
             {action.state === 'pending' && <p className={css.decisionHint}>Approval lets the assistant create this exact ticket. Rejection stops it. A correction sends it back for a revised request.</p>}
             {reviewer && action.state === 'pending' && (!action.escalated_at || admin) && agents.find(agent => agent.id === action.agent_id)?.owner !== user.actor &&
               <form className={css.flex} onSubmit={e => {
                 e.preventDefault(); const form = new FormData(e.currentTarget);
                 void mutate('/approvals/' + action.id + '/review',{
                   decision:form.get('decision'),reason:form.get('reason'),reviewer_seconds:null,
+                  ...(action.evidence_bound ? {evidence_binding: evidence[action.id]?.binding} : {}),
                 },'Review decision recorded');
               }}><label>Decision<select name="decision" onChange={e => {
                 const reason = e.currentTarget.form?.elements.namedItem('reason');
                 if (reason instanceof HTMLSelectElement) reason.value = e.currentTarget.value === 'approve' ? 'verified' : 'incorrect_queue';
               }}><option value="approve">Approve</option><option value="reject">Reject</option><option value="request_changes">Request changes</option></select></label>
               <label>Reason<select name="reason">{Object.entries(reviewReasons).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-              <button disabled={busy}>Record decision</button></form>}
+              <button disabled={busy || (action.evidence_bound && !evidence[action.id])}>Record decision</button></form>}
             {action.state === 'succeeded' && <p className={css.decisionHint}>The assistant created the ticket. Open Overview to see the ticket record.</p>}
             <details className={css.advanced}><summary>Technical details</summary><Pairs items={[
               ['Proposed arguments',<code key="arguments">{JSON.stringify(action.arguments)}</code>],

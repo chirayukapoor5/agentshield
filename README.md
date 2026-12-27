@@ -1,4 +1,6 @@
-# AgentShield
+# AgentShield — Runtime Governance, Authorization and Controlled Execution for AI Agents
+
+AgentShield checks what an agent is allowed to do, routes sensitive requests to a reviewer, and records the result of protected actions. In the evidence-driven incident pilot, a reviewer checks the Avyentra sources behind a proposed ticket, can request a correction, and sees the independent ticket receipt after execution. Avyentra is an optional read-only connector. [Docker demo and integration contract](docs/EVIDENCE_INCIDENT_DEMO.md) · [Threat model](docs/INCIDENT_THREAT_MODEL.md)
 
 AgentShield is a checkpoint for AI assistants. It lets routine authorized work proceed, shows employees what important actions will do before they approve them, and records what actually happened.
 

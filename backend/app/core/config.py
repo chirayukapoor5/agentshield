@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     GOVERNANCE_SANDBOX_URL: str = ""
     GOVERNANCE_SANDBOX_KEY_FILE: str = ""
     GOVERNANCE_SANDBOX_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0, le=10)
+    GOVERNANCE_AVYENTRA_URL: str = ""
+    GOVERNANCE_AVYENTRA_KEY_FILE: str = ""
+    GOVERNANCE_AVYENTRA_TENANT_SLUG: str = ""
+    GOVERNANCE_AVYENTRA_WORKSPACE: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     DATABASE_URL: str = "sqlite:///./agentshield.db"

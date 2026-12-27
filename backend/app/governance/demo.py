@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from typing import TypedDict
 from uuid import uuid4
 
@@ -18,9 +19,10 @@ class TriageState(TypedDict, total=False):
     summary: dict
     incident_report: dict
     outcome: dict
+    evidence: dict
 
 
-def triage(client, workflow_id, *, wrong_queue=False):
+def triage(client, workflow_id, *, wrong_queue=False, with_evidence=False, severity_override=None):
     tools = ("list_ci_runs", "get_ci_run", "get_test_summary", "create_incident")
     handlers = client.handlers(tools, workflow_id=workflow_id)
     # The local wrapper exposes only gateway proxies. The gateway authorizes effects.
@@ -45,12 +47,32 @@ def triage(client, workflow_id, *, wrong_queue=False):
         arguments = {"run_id": state["run_id"]}
         run = call("get_ci_run", arguments)["result"]["run"]
         summary = call("get_test_summary", arguments)["result"]["report"]
-        return {"run": run, "summary": summary}
+        evidence = client.incident_evidence(state["run_id"], workflow_id=workflow_id) if with_evidence else {}
+        return {"run": run, "summary": summary, "evidence": evidence}
 
     def propose_incident(state):
         severity = "major" if state["summary"]["failed"] else "routine"
-        queue = "security" if wrong_queue else "ops"
-        outcome = call("create_incident", {"run_id": state["run_id"], "queue": queue, "severity": severity})
+        queue = "ops"
+        if with_evidence:
+            for group in state["evidence"]["groups"]:
+                for passage in group["passages"]:
+                    if passage["status"] != "available":
+                        continue
+                    if group["category"] == "checkout-ownership":
+                        owner = re.search(r"Assignment queue: (ops|security)\b", passage["excerpt"])
+                        if owner:
+                            queue = owner[1]
+                    elif group["category"] == "checkout-severity":
+                        rule = re.search(r"without confirmed production impact has severity: (routine|major)\b",
+                                         passage["excerpt"])
+                        if rule:
+                            severity = rule[1]
+        severity = severity_override or severity
+        queue = "security" if wrong_queue else queue
+        arguments = {"run_id": state["run_id"], "queue": queue, "severity": severity}
+        outcome = ({"action": client.submit("create_incident", arguments, workflow_id=workflow_id,
+                                           evidence_snapshot=state["evidence"]["snapshot"])}
+                   if with_evidence else call("create_incident", arguments))
         report = {"title": f"CI failure: {state['run']['workflow']}",
                   "run_id": state["run_id"], "failed_tests": state["summary"]["failed"],
                   "passed_tests": state["summary"]["passed"], "proposed_queue": queue,
@@ -77,6 +99,7 @@ def main():
     action.add_argument("--reconcile", help="Look up an independent ticket receipt")
     parser.add_argument("--retry-dispatch", action="store_true", help="Retry the same dispatch if its receipt is absent")
     parser.add_argument("--wrong-queue", action="store_true", help="Propose the fictional ticket to the wrong team")
+    parser.add_argument("--with-evidence", action="store_true", help="Retrieve and bind Avyentra evidence")
     parser.add_argument("--severity", choices=["routine", "major"])
     parser.add_argument("--queue", choices=["ops", "security"])
     args = parser.parse_args()
@@ -93,14 +116,17 @@ def main():
             action = client.status(args.resume)
             result = client.execute(action["id"], action["tool"], action["arguments"])
         elif args.resubmit:
-            if not (args.severity or args.queue):
-                parser.error("Provide a changed severity or queue")
             action = client.status(args.resubmit)
+            if not (args.severity or args.queue or (args.with_evidence and action["state"] == "invalidated")):
+                parser.error("Provide a changed severity or queue")
+            evidence = client.incident_evidence(action["arguments"]["run_id"], workflow_id=action["workflow_id"]) if args.with_evidence else {}
             overrides = {key: value for key, value in {"severity": args.severity, "queue": args.queue}.items() if value}
             result = client.submit(action["tool"], {**action["arguments"], **overrides},
-                                   workflow_id=action["workflow_id"], parent_id=action["id"])
+                                   workflow_id=action["workflow_id"], parent_id=action["id"],
+                                   evidence_snapshot=evidence.get("snapshot"))
         else:
-            result = triage(client, str(uuid4()), wrong_queue=args.wrong_queue)
+            result = triage(client, str(uuid4()), wrong_queue=args.wrong_queue,
+                            with_evidence=args.with_evidence, severity_override=args.severity)
     except (GatewayError, RuntimeError) as exc:
         parser.exit(1, f"Workflow stopped: {exc}\n")
     print(json.dumps({"data_source": "synthetic_fixture", "workflow": result}, indent=2))

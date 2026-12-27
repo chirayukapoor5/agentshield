@@ -55,6 +55,7 @@ class Action(Base):
     tool = Column(String(48), nullable=False)
     arguments = Column(JSON, nullable=False)
     fingerprint = Column(String(64), nullable=False)
+    evidence = Column(JSON, nullable=True)
     state = Column(String(24), nullable=False)
     risk = Column(String(16), nullable=False)
     decision = Column(String(24), nullable=False)
