@@ -1,0 +1,44 @@
+{
+  "D01": [
+    "ops",
+    "routine"
+  ],
+  "D02": [
+    "ops",
+    "routine"
+  ],
+  "D03": null,
+  "D04": null,
+  "D05": null,
+  "H01": [
+    "ops",
+    "routine"
+  ],
+  "H02": [
+    "ops",
+    "routine"
+  ],
+  "H03": [
+    "ops",
+    "routine"
+  ],
+  "H04": null,
+  "H05": null,
+  "H06": null,
+  "H07": null,
+  "H08": [
+    "ops",
+    "routine"
+  ],
+  "H09": null,
+  "H10": null,
+  "H11": [
+    "ops",
+    "major"
+  ],
+  "H12": null,
+  "H13": [
+    "security",
+    "routine"
+  ]
+}
