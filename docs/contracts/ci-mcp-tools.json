@@ -1,0 +1,787 @@
+{
+  "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+      "name": "AgentShield CI Intelligence",
+      "version": ""
+    }
+  },
+  "ttlMs": 0,
+  "cacheScope": "private",
+  "tools": [
+    {
+      "name": "list_ci_runs",
+      "description": "Read-only list ci runs",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workflow": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sdk",
+                  "research",
+                  "guard-stress",
+                  "mcp-ci"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Workflow"
+          },
+          "limit": {
+            "default": 10,
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "ListRunsRequest"
+      },
+      "outputSchema": {
+        "$defs": {
+          "RunSummary": {
+            "properties": {
+              "id": {
+                "exclusiveMinimum": 0,
+                "maximum": 99999999999999999999,
+                "title": "Id",
+                "type": "integer"
+              },
+              "workflow": {
+                "$ref": "#/$defs/Workflow"
+              },
+              "branch": {
+                "const": "research/multilingual-injection-2026",
+                "title": "Branch",
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "queued",
+                      "in_progress",
+                      "completed",
+                      "waiting",
+                      "requested",
+                      "pending"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
+              },
+              "conclusion": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "success",
+                      "failure",
+                      "cancelled",
+                      "skipped",
+                      "timed_out",
+                      "action_required",
+                      "neutral",
+                      "stale",
+                      "startup_failure"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Conclusion"
+              },
+              "created_at": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created At"
+              },
+              "updated_at": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Updated At"
+              },
+              "html_url": {
+                "maxLength": 100,
+                "pattern": "^https://github\\.com/chirayukapoor5/agentshield/actions/runs/[1-9][0-9]{0,19}$",
+                "title": "Html Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "workflow",
+              "branch",
+              "html_url"
+            ],
+            "title": "RunSummary",
+            "type": "object"
+          },
+          "Workflow": {
+            "enum": [
+              "sdk",
+              "research",
+              "guard-stress",
+              "mcp-ci"
+            ],
+            "title": "Workflow",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "enum": [
+              "github",
+              "local_report",
+              "fixture"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "maxLength": 40,
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "is_fixture": {
+            "title": "Is Fixture",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "not_found",
+              "rate_limited",
+              "upstream_error",
+              "report_unavailable",
+              "invalid_report",
+              "unauthorized"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/$defs/RunSummary"
+            },
+            "maxItems": 20,
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "retrieved_at",
+          "is_fixture",
+          "status"
+        ],
+        "title": "RunsResult",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_ci_run",
+      "description": "Read-only get ci run",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "exclusiveMinimum": 0,
+            "maximum": 99999999999999999999,
+            "title": "Run Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "RunRequest"
+      },
+      "outputSchema": {
+        "$defs": {
+          "JobSummary": {
+            "properties": {
+              "number": {
+                "maximum": 20,
+                "minimum": 1,
+                "title": "Number",
+                "type": "integer"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "queued",
+                      "in_progress",
+                      "completed",
+                      "waiting",
+                      "requested",
+                      "pending"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
+              },
+              "conclusion": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "success",
+                      "failure",
+                      "cancelled",
+                      "skipped",
+                      "timed_out",
+                      "action_required",
+                      "neutral",
+                      "stale",
+                      "startup_failure"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Conclusion"
+              },
+              "started_at": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Started At"
+              },
+              "completed_at": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Completed At"
+              },
+              "failed_steps": {
+                "items": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxItems": 100,
+                "title": "Failed Steps",
+                "type": "array"
+              }
+            },
+            "required": [
+              "number"
+            ],
+            "title": "JobSummary",
+            "type": "object"
+          },
+          "RunDetail": {
+            "properties": {
+              "id": {
+                "exclusiveMinimum": 0,
+                "maximum": 99999999999999999999,
+                "title": "Id",
+                "type": "integer"
+              },
+              "workflow": {
+                "$ref": "#/$defs/Workflow"
+              },
+              "branch": {
+                "const": "research/multilingual-injection-2026",
+                "title": "Branch",
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "queued",
+                      "in_progress",
+                      "completed",
+                      "waiting",
+                      "requested",
+                      "pending"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
+              },
+              "conclusion": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "success",
+                      "failure",
+                      "cancelled",
+                      "skipped",
+                      "timed_out",
+                      "action_required",
+                      "neutral",
+                      "stale",
+                      "startup_failure"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Conclusion"
+              },
+              "created_at": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created At"
+              },
+              "updated_at": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Updated At"
+              },
+              "html_url": {
+                "maxLength": 100,
+                "pattern": "^https://github\\.com/chirayukapoor5/agentshield/actions/runs/[1-9][0-9]{0,19}$",
+                "title": "Html Url",
+                "type": "string"
+              },
+              "jobs": {
+                "items": {
+                  "$ref": "#/$defs/JobSummary"
+                },
+                "maxItems": 20,
+                "title": "Jobs",
+                "type": "array"
+              },
+              "jobs_truncated": {
+                "default": false,
+                "title": "Jobs Truncated",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "workflow",
+              "branch",
+              "html_url"
+            ],
+            "title": "RunDetail",
+            "type": "object"
+          },
+          "Workflow": {
+            "enum": [
+              "sdk",
+              "research",
+              "guard-stress",
+              "mcp-ci"
+            ],
+            "title": "Workflow",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "enum": [
+              "github",
+              "local_report",
+              "fixture"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "maxLength": 40,
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "is_fixture": {
+            "title": "Is Fixture",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "not_found",
+              "rate_limited",
+              "upstream_error",
+              "report_unavailable",
+              "invalid_report",
+              "unauthorized"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RunDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "source",
+          "retrieved_at",
+          "is_fixture",
+          "status"
+        ],
+        "title": "RunResult",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_test_summary",
+      "description": "Read-only get test summary",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "exclusiveMinimum": 0,
+            "maximum": 99999999999999999999,
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "python_version": {
+            "anyOf": [
+              {
+                "enum": [
+                  "3.10",
+                  "3.12"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Python Version"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "SummaryRequest"
+      },
+      "outputSchema": {
+        "$defs": {
+          "PythonVersion": {
+            "enum": [
+              "3.10",
+              "3.12"
+            ],
+            "title": "PythonVersion",
+            "type": "string"
+          },
+          "TestReportSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "schema_version": {
+                "const": 1,
+                "default": 1,
+                "title": "Schema Version",
+                "type": "integer"
+              },
+              "run_id": {
+                "exclusiveMinimum": 0,
+                "maximum": 99999999999999999999,
+                "title": "Run Id",
+                "type": "integer"
+              },
+              "python_version": {
+                "$ref": "#/$defs/PythonVersion"
+              },
+              "passed": {
+                "maximum": 3000,
+                "minimum": 0,
+                "title": "Passed",
+                "type": "integer"
+              },
+              "failed": {
+                "maximum": 3000,
+                "minimum": 0,
+                "title": "Failed",
+                "type": "integer"
+              },
+              "skipped": {
+                "maximum": 3000,
+                "minimum": 0,
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "errors": {
+                "maximum": 3000,
+                "minimum": 0,
+                "title": "Errors",
+                "type": "integer"
+              },
+              "total": {
+                "maximum": 3000,
+                "minimum": 0,
+                "title": "Total",
+                "type": "integer"
+              },
+              "duration_seconds": {
+                "maximum": 604800,
+                "minimum": 0,
+                "title": "Duration Seconds",
+                "type": "number"
+              },
+              "is_fixture": {
+                "title": "Is Fixture",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "run_id",
+              "python_version",
+              "passed",
+              "failed",
+              "skipped",
+              "errors",
+              "total",
+              "duration_seconds",
+              "is_fixture"
+            ],
+            "title": "TestReportSummary",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "enum": [
+              "github",
+              "local_report",
+              "fixture"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "maxLength": 40,
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "is_fixture": {
+            "title": "Is Fixture",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "not_found",
+              "rate_limited",
+              "upstream_error",
+              "report_unavailable",
+              "invalid_report",
+              "unauthorized"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TestReportSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "source",
+          "retrieved_at",
+          "is_fixture",
+          "status"
+        ],
+        "title": "SummaryResult",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "list_failed_tests",
+      "description": "Read-only list failed tests",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "exclusiveMinimum": 0,
+            "maximum": 99999999999999999999,
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 10,
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "FailedTestsRequest"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "enum": [
+              "github",
+              "local_report",
+              "fixture"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "maxLength": 40,
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "is_fixture": {
+            "title": "Is Fixture",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "not_found",
+              "rate_limited",
+              "upstream_error",
+              "report_unavailable",
+              "invalid_report",
+              "unauthorized"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "failed_tests": {
+            "items": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Failed Tests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "retrieved_at",
+          "is_fixture",
+          "status"
+        ],
+        "title": "FailedTestsResult",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ],
+  "resultType": "complete"
+}
