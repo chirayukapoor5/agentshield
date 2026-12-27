@@ -4,6 +4,7 @@ import argparse
 from contextlib import ExitStack
 from hashlib import sha256
 import json
+import logging
 import os
 from pathlib import Path
 import platform
@@ -87,14 +88,28 @@ def serve(stack, state, name, python, cwd, module, env):
         [python, "-m", "uvicorn", module, "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
         cwd=cwd, env={**os.environ, **env}, stdout=log, stderr=subprocess.STDOUT,
     )
-    stack.callback(close, process)
+    def stop():
+        # A Windows venv launches the real interpreter as a child process.
+        descendants = psutil.Process(process.pid).children(recursive=True) if process.poll() is None else []
+        for child in reversed(descendants):
+            try:
+                child.terminate()
+            except psutil.NoSuchProcess:
+                pass
+        _, alive = psutil.wait_procs(descendants, timeout=3)
+        for child in alive:
+            child.kill()
+        close(process)
+
+    stack.callback(stop)
     ready(base + "/health")
     return base, process.pid
 
 
 class Resources:
     def __init__(self, pids):
-        self.processes = [psutil.Process(pid) for pid in pids]
+        parents = [psutil.Process(pid) for pid in pids]
+        self.processes = list({process for parent in parents for process in [parent, *parent.children(recursive=True)]})
         self.stop = Event()
         self.peak = 0
 
@@ -360,7 +375,9 @@ def main():
         from app.main import app
         from fastapi.testclient import TestClient
 
+        logging.getLogger("httpx").setLevel(logging.WARNING)
         Base.metadata.create_all(bind=engine)
+        stack.callback(engine.dispose)
         key_file = state / "sandbox.key"
         key_file.write_text(sandbox_key, encoding="utf-8")
         settings.GOVERNANCE_SANDBOX_KEY_FILE = str(key_file)
