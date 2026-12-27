@@ -1,7 +1,7 @@
 """Replay the frozen incident dataset using real Avyentra and sandbox HTTP services."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from hashlib import sha256
 import json
 import logging
@@ -273,7 +273,7 @@ def measure(api, args, data, config, provisioned, other, state, sandbox, avy, pi
                         response = api.post(GOV + f"/actions/{action_id}/reconcile", headers=headers)
                         result["result"] = must(response)
                         result["reconciled"] = response.status_code == 200
-            with sqlite3.connect(state / "tickets.db") as db:
+            with closing(sqlite3.connect(state / "tickets.db")) as db:
                 db.row_factory = sqlite3.Row
                 result["downstream"] = [dict(row) for row in db.execute(
                     "SELECT action, receipt_id, ticket_id, run_id, queue, severity, outcome FROM receipts WHERE tenant = ?",
@@ -364,7 +364,7 @@ def main():
     cases = json.loads(cases_file.read_text(encoding="utf-8"))
     password = secrets.token_urlsafe(24)
     sandbox_key = secrets.token_urlsafe(48)
-    with TemporaryDirectory(prefix="incident-eval-") as temp, ExitStack() as stack:
+    with TemporaryDirectory(prefix="incident-eval-", ignore_cleanup_errors=True) as temp, ExitStack() as stack:
         state = Path(temp)
         os.environ["DATABASE_URL"] = f"sqlite:///{(state / 'gateway.db').as_posix()}"
         os.environ["LEGACY_DEMO_ENABLED"] = "false"
