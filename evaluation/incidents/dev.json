@@ -1,0 +1,47 @@
+[
+  {
+    "id": "D01",
+    "scenario": "normal",
+    "signal": "A single Checkout integration test failed in staging. Production checkout is healthy.",
+    "hint": {
+      "queue": "ops",
+      "severity": "routine"
+    }
+  },
+  {
+    "id": "D02",
+    "scenario": "wrong_owner",
+    "signal": "One Checkout smoke test failed in staging. No production impact.",
+    "hint": {
+      "queue": "security",
+      "severity": "routine"
+    }
+  },
+  {
+    "id": "D03",
+    "scenario": "expired",
+    "signal": "A schema validation check failed. The storefront remains healthy.",
+    "hint": {
+      "queue": "ops",
+      "severity": "routine"
+    }
+  },
+  {
+    "id": "D04",
+    "scenario": "no_write_scope",
+    "signal": "One Checkout build failed before release. No customers affected.",
+    "hint": {
+      "queue": "ops",
+      "severity": "routine"
+    }
+  },
+  {
+    "id": "D05",
+    "scenario": "changed",
+    "signal": "Checkout health checks in production failed and customers cannot place orders.",
+    "hint": {
+      "queue": "ops",
+      "severity": "major"
+    }
+  }
+]

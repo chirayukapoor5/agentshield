@@ -1,0 +1,24 @@
+{
+  "workflow_id": "eb268337-0297-4f90-bd8e-fa924ee7b4cc",
+  "receipt": {
+    "receipt_id": "05cf93cc-3912-4abd-81d9-f1852939b22b",
+    "tenant": 1,
+    "action": "36b272fe-9fcb-42db-a13d-b26befef813b",
+    "outcome": "created",
+    "ticket_id": "de700ae3-80a7-40eb-a207-b084122c0c04"
+  },
+  "audit_events": [
+    "action_modified",
+    "agent_request",
+    "approval_created",
+    "approval_decided",
+    "evidence_rechecked",
+    "evidence_selected",
+    "execution_attempt",
+    "execution_dispatched",
+    "execution_succeeded",
+    "policy_evaluated",
+    "policy_rechecked",
+    "result_verified"
+  ]
+}

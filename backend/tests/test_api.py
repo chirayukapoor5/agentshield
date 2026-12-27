@@ -1,7 +1,13 @@
+from datetime import datetime, timezone
 from uuid import uuid4
 
+import jwt
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
+from app.core.security import create_access_token, decode_access_token
 from app.models.models import Website
 from app.services import safe_scanner, verification_service
 from app.services.safe_scanner import HttpResult
@@ -30,6 +36,21 @@ def test_healthcheck(client: TestClient):
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_access_token_keeps_subject_and_expiration():
+    subject = "operator@example.com"
+    payload = decode_access_token(create_access_token(subject))
+    assert payload["sub"] == subject and payload["exp"] > datetime.now(timezone.utc).timestamp()
+
+
+@pytest.mark.parametrize("claims", [{"sub": "operator@example.com"}, {"exp": 1},
+                                    {"sub": "operator@example.com", "exp": 1}])
+def test_access_token_requires_unexpired_identity(claims):
+    token = jwt.encode(claims, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    with pytest.raises(HTTPException) as error:
+        decode_access_token(token)
+    assert error.value.status_code == 401
 
 
 def test_register_creates_an_isolated_organization(client: TestClient):

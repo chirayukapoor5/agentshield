@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -20,13 +20,15 @@ from app.models.models import User
 
 from .admission import admit
 from .auth import authenticate_agent, authenticate_user, credential
+from .avyentra import AvyentraClient, Bundle, EvidenceError, configured, eligible, review_binding
 from .gateway import (
     emit, execute, get_action, iso, latest_policy, review, submit, tick_action, tick_tenant, utcnow, view_action,
 )
 from .dispatch import PENDING, can_dispatch, deliver, reload_after_intent
 from .metrics import summarize
 from .models import Action, Event, Membership, MockTicket, PolicyVersion, Principal
-from .schemas import AgentInput, Execution, MembershipInput, PolicyInput, Review, Submit
+from .policy import can_read_incident_evidence
+from .schemas import AgentInput, Execution, IncidentEvidence, MembershipInput, PolicyInput, Review, Submit
 
 MAX_BODY = 8192
 MAX_EVENT_WINDOW = 25000
@@ -77,6 +79,10 @@ def bearer(authorization: Annotated[str | None, Header()] = None):
 Token = Annotated[str, Depends(bearer)]
 ADMIN = {"admin"}
 REVIEWERS = {"admin", "reviewer"}
+
+
+class ReviewEvidence(Bundle):
+    binding: str
 
 
 def commit_result(db, data, error=None):
@@ -206,6 +212,21 @@ def propose(payload: Submit, db: DB, token: Token):
     return commit_result(db, view_action(row), error)
 
 
+@router.post("/incident-evidence", response_model=Bundle)
+def incident_evidence(payload: IncidentEvidence, response: Response, db: DB, token: Token):
+    agent = authenticate_agent(db, token, write=False)
+    if not configured(db, agent.tenant_id):
+        raise HTTPException(404, "Incident evidence unavailable")
+    if not can_read_incident_evidence(agent, latest_policy(db, agent.tenant_id), payload.run_id, utcnow()):
+        raise HTTPException(403, "Incident evidence read is not authorized")
+    try:
+        bundle, _ = AvyentraClient().collect(payload.run_id, payload.workflow_id)
+    except EvidenceError as error:
+        raise HTTPException(503, str(error)) from None
+    response.headers["Cache-Control"] = "no-store"
+    return bundle
+
+
 @router.get("/actions/{action_id}")
 def lookup_action(action_id: UUID, db: DB, token: Token):
     agent = authenticate_agent(db, token, write=False)
@@ -266,6 +287,23 @@ def decide(action_id: UUID, payload: Review, db: DB, token: Token):
         raise HTTPException(403, "The agent owner cannot review this action")
     error = review(db, row, user, role, payload, utcnow())
     return commit_result(db, view_action(row), error)
+
+
+@router.get("/approvals/{action_id}/evidence", response_model=ReviewEvidence)
+def approval_evidence(action_id: UUID, response: Response, db: DB, token: Token):
+    user, _ = authenticate_user(db, token, roles=REVIEWERS)
+    row = get_action(db, user.organization_id, str(action_id))
+    snapshot = (row.evidence or {}).get("snapshot")
+    if not snapshot or row.state not in {"pending", "approved", "succeeded"} or not configured(db, row.tenant_id):
+        raise HTTPException(404, "Review evidence unavailable")
+    try:
+        bundle, _ = AvyentraClient().collect(row.arguments["run_id"], row.workflow_id)
+    except EvidenceError as error:
+        raise HTTPException(503, str(error)) from None
+    if bundle.snapshot != snapshot or not eligible(bundle):
+        raise HTTPException(409, "Evidence changed. Ask the assistant to submit a fresh proposal.")
+    response.headers["Cache-Control"] = "no-store"
+    return ReviewEvidence(**bundle.model_dump(), binding=review_binding(row, user.id))
 
 
 @router.post("/approvals/reconcile")
@@ -331,7 +369,7 @@ def inbox(db: DB, token: Token, selection: Filter, state: Literal["pending", "al
 
 @router.get("/events")
 def audit(db: DB, token: Token, selection: Filter, before_id: int | None = None):
-    user, _ = authenticate_user(db, token)
+    user, role = authenticate_user(db, token)
     query = scoped(Event, user, selection)
     if before_id is not None:
         query = query.where(Event.id < before_id)
@@ -339,7 +377,13 @@ def audit(db: DB, token: Token, selection: Filter, before_id: int | None = None)
     return [{"id": event.id, "kind": event.kind, "at": iso(event.at), "actor": event.actor,
              "action_id": event.action_id, "correlation_id": event.correlation_id, "agent_id": event.agent_id,
              "workflow_id": event.workflow_id, "risk": event.risk, "version": event.policy_version,
-             "organization": event.tenant_id, "data": event.data} for event in rows]
+             "organization": event.tenant_id, "data": audit_detail(event.data, role)} for event in rows]
+
+
+def audit_detail(data, role):
+    if role == "admin" or "evidence" not in data:
+        return data
+    return {**data, "evidence": {key: value for key, value in data["evidence"].items() if key != "references"}}
 
 
 @router.get("/analytics")
@@ -364,10 +408,16 @@ def analytics(db: DB, token: Token, selection: Filter,
 @router.get("/tickets")
 def tickets(db: DB, token: Token):
     user, _ = authenticate_user(db, token)
+    rows = list(db.scalars(select(MockTicket).where(MockTicket.tenant_id == user.organization_id)
+                          .order_by(MockTicket.created_at.desc()).limit(100)))
+    receipts = {event.action_id: event.data["receipt_id"] for event in db.scalars(
+        select(Event).where(Event.tenant_id == user.organization_id, Event.kind == "execution_succeeded",
+                            Event.action_id.in_([ticket.action_id for ticket in rows]))
+    ) if "receipt_id" in event.data}
     return [{"id": ticket.id, "action_id": ticket.action_id, "run_id": ticket.run_id,
-             "queue": ticket.queue, "severity": ticket.severity, "created_at": iso(ticket.created_at)}
-            for ticket in db.scalars(select(MockTicket).where(MockTicket.tenant_id == user.organization_id)
-                                    .order_by(MockTicket.created_at.desc()).limit(100))]
+             "queue": ticket.queue, "severity": ticket.severity, "created_at": iso(ticket.created_at),
+             **({"receipt_id": receipts[ticket.action_id]} if ticket.action_id in receipts else {})}
+            for ticket in rows]
 
 
 @router.get("/health")

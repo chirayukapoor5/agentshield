@@ -1,0 +1,55 @@
+# Overlay for docker-compose.pilot.yml. Both cloned repositories stay independent.
+x-avyentra-image: &avyentra-image
+  image: avyentra-incident:local
+  build:
+    context: ${AVYENTRA_CONTEXT:-../avyentra}
+
+services:
+  evidence-init:
+    <<: *avyentra-image
+    network_mode: none
+    user: root
+    command:
+      - sh
+      - -ec
+      - |
+        test -s /evidence-key/reader.key || python -m app.knowledge.incident_seed --key-file /evidence-key/reader.key
+        chown -R avyentra:avyentra /workspace/state
+    volumes:
+      - evidence-db:/workspace/state
+      - evidence-key:/evidence-key
+  avyentra:
+    <<: *avyentra-image
+    networks: [evidence-network]
+    environment:
+      AVYENTRA_DB: /workspace/state/knowledge.db
+    volumes:
+      - evidence-db:/workspace/state
+    depends_on:
+      evidence-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    networks: [default, ticket-network, evidence-network]
+    environment:
+      GOVERNANCE_AVYENTRA_URL: http://avyentra:8000
+      GOVERNANCE_AVYENTRA_TENANT_SLUG: local-evidence
+      GOVERNANCE_AVYENTRA_WORKSPACE: local-evidence
+      GOVERNANCE_AVYENTRA_KEY_FILE: /evidence-key/reader.key
+    volumes:
+      - evidence-key:/evidence-key:ro
+    depends_on:
+      avyentra:
+        condition: service_healthy
+
+volumes:
+  evidence-db:
+  evidence-key:
+
+networks:
+  evidence-network:
+    internal: true

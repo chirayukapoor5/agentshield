@@ -8,6 +8,7 @@ Strategy = Literal["manual", "risk_based", "context_aware"]
 ReviewReason = Literal["verified", "incorrect_severity", "incorrect_queue", "duplicate", "insufficient_evidence"]
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,47}$")]
 RunId = Annotated[int, Field(strict=True, gt=0, le=2_147_483_647)]
+EvidenceDigest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 
 class Input(BaseModel):
@@ -20,6 +21,7 @@ class Submit(Input):
     parent_id: UUID | None = None
     tool: Annotated[str, Field(max_length=128)]
     arguments: dict
+    evidence_snapshot: EvidenceDigest | None = None
 
 
 class Execution(Input):
@@ -27,10 +29,16 @@ class Execution(Input):
     arguments: dict
 
 
+class IncidentEvidence(Input):
+    workflow_id: UUID
+    run_id: RunId
+
+
 class Review(Input):
     decision: Literal["approve", "reject", "request_changes"]
     reason: ReviewReason
     reviewer_seconds: Annotated[float, Field(strict=True, ge=0, le=3600, allow_inf_nan=False)] | None = None
+    evidence_binding: EvidenceDigest | None = None
 
     @model_validator(mode="after")
     def consistent_reason(self):
